@@ -9,7 +9,7 @@
       file = ../../secrets/ssh-setup.age;
       mode = "0400";
       owner = "austin";
-      group = "staff";
+      group = "users";
     };
 
     # Syncthing secrets for Plutonium (consolidated JSON)
@@ -17,7 +17,7 @@
       file = ../../secrets/syncthing/config-plutonium.age;
       mode = "0400";
       owner = "austin";
-      group = "staff";
+      group = "users";
     };
 
 

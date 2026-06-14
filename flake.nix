@@ -51,6 +51,9 @@
     # Note: Not using 'follows' to ensure we use upstream's nixpkgs pin,
     # which aligns with their Cachix cache and avoids unnecessary rebuilds
     vicinae.url = "github:vicinaehq/vicinae";
+
+    # T2 Mac hardware support
+    nixos-hardware.url = "github:NixOS/nixos-hardware";
   };
 
   outputs =
@@ -66,6 +69,7 @@
     , mcp-servers-nix
     , nur
     , vicinae
+    , nixos-hardware
 
     , ...
     }:
@@ -91,6 +95,7 @@
               "https://nixvim.cachix.org"
               "https://vicinae.cachix.org"
               "https://ndrwstn-dotnix.cachix.org"
+              "https://cache.soopy.moe"
             ];
             trusted-public-keys = [
               "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY="
@@ -98,6 +103,7 @@
               "nixvim.cachix.org-1:5itLbq7pKz5BB8h3QvE93s1zZOSX3XjKBpJZM+Upn7Q="
               "vicinae.cachix.org-1:1kDrfienkGHPYbkpNj1mWTr7Fm1+zcenzgTizIcI3oc="
               "ndrwstn-dotnix.cachix.org-1:FDHQDhPr2ArkrwdCHouf72rOL4ywQsVa0T4i2eG9tGg="
+              "cache.soopy.moe-1:0RZVsQeR+GOh0VQI9rvnHz55nVXkFardDqfm4+afjPo="
             ];
           };
         })
