@@ -31,13 +31,14 @@
   boot.loader.efi.canTouchEfiVariables = true;
 
   # ── T2 kernel parameters ───────────────────────────────
-  # nixos-hardware apple-t2 provides: intel_iommu=on, iommu=pt, pcie_ports=compat
+  # nixos-hardware apple-t2 provides: intel_iommu=on, iommu=pt, pm_async=off
   # We add:
-  #   pm_async=off                      — required for T2 stability
+  #   pcie_ports=compat                 — Thunderbolt stability (was in the module
+  #                                       but removed on Jun 22; kept for safety)
   #   brcmfmac.feature_disable=0x82000  — WiFi wpa_supplicant regression workaround
   #   module_blacklist=amdgpu           — blacklist dGPU by default (see specialisation)
   boot.kernelParams = [
-    "pm_async=off"
+    "pcie_ports=compat"
     "brcmfmac.feature_disable=0x82000"
     "module_blacklist=amdgpu"
   ];
@@ -47,9 +48,15 @@
   # The "amdgpu" specialisation removes the blacklist so the AMD dGPU
   # loads for external display support. Select at the systemd-boot menu.
   # Reboot required to switch profiles.
+  #
+  # As of July 2026, the T2 kernel includes patch 6001
+  # (drm-amd-pm-Fix-boot-problems-in-5300) which hardcodes SMU feature
+  # masks for Radeon Pro 5300M. If the dGPU specialisation is stable
+  # after testing, consider dropping the blacklist and using PRIME
+  # offloading instead of requiring a reboot to switch.
   specialisation.amdgpu.configuration = {
     boot.kernelParams = lib.mkForce [
-      "pm_async=off"
+      "pcie_ports=compat"
       "brcmfmac.feature_disable=0x82000"
     ];
   };
@@ -59,7 +66,7 @@
   #   - Patched T2 kernel (apple-bce, apple-ibridge, audio)
   #   - apple-bce in initrd (keyboard for LUKS)
   #   - PipeWire with T2 audio config
-  #   - Kernel params: pcie_ports=compat, intel_iommu=on, iommu=pt
+  #   - Kernel params: intel_iommu=on, iommu=pt, pm_async=off
   hardware.apple-t2 = {
     kernelChannel = "stable";
     firmware = {
@@ -96,6 +103,26 @@
 
   systemd.sleep.settings.Sleep = {
     HibernateDelaySec = "1800";
+  };
+
+  # ── T2 suspend workaround ─────────────────────────────
+  # S3 suspend has been broken since the macOS Sonoma firmware update.
+  # Unloading apple_bce before suspend and reloading after resume
+  # prevents the T2 chip from hanging on suspend.
+  # See: https://wiki.t2linux.org/guides/postinstall/
+  environment.etc."systemd/system-sleep/t2-suspend" = {
+    text = ''
+      #!/bin/sh
+      case $1 in
+        pre)
+          ${pkgs.kmod}/bin/modprobe -r apple_bce 2>/dev/null || true
+          ;;
+        post)
+          ${pkgs.kmod}/bin/modprobe apple_bce 2>/dev/null || true
+          ;;
+      esac
+    '';
+    mode = "0755";
   };
 
   # ── Nix settings ───────────────────────────────────────
