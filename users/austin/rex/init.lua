@@ -437,27 +437,103 @@ local function created_windows(result, meta, expected_windows)
 	return windows
 end
 
-local function prune_empty_sessions(ctx, args)
-	local dry_run = args.dry_run
-	if dry_run == nil then
-		dry_run = true
-	end
-	local confirm = args.confirm == true
-	local include_current = args.include_current == true
+local SHELL_PROCESS_NAMES = {
+	ash = true,
+	bash = true,
+	csh = true,
+	dash = true,
+	elvish = true,
+	fish = true,
+	ksh = true,
+	mksh = true,
+	nu = true,
+	nushell = true,
+	oksh = true,
+	pdksh = true,
+	pwsh = true,
+	sh = true,
+	tcsh = true,
+	xonsh = true,
+	yash = true,
+	zsh = true,
+}
 
-	if not dry_run and not confirm then
-		return fail("confirmation_required", "set confirm=true to destroy empty sessions")
+local function process_basename(name)
+	if type(name) ~= "string" or name == "" then
+		return nil
+	end
+	return (name:match("([^/\\]+)$") or name):lower()
+end
+
+local function is_shell_name(name)
+	local base = process_basename(name)
+	return base ~= nil and SHELL_PROCESS_NAMES[base] == true
+end
+
+local function child_process_counts()
+	local result, err = rex.exec({ "ps", "-eo", "pid=,ppid=" }, { timeout = 5 })
+	if result == nil then
+		return nil, err
+	end
+	if not result.ok then
+		return nil, result.stderr ~= "" and result.stderr or "ps failed"
 	end
 
+	local counts = {}
+	for line in result.stdout:gmatch("[^\n]+") do
+		local pid, ppid = line:match("^%s*(%d+)%s+(%d+)")
+		if pid ~= nil and ppid ~= nil then
+			counts[ppid] = (counts[ppid] or 0) + 1
+		end
+	end
+	return counts
+end
+
+local function is_idle_shell(session_id, block_id, child_counts)
+	local process, err = rex.call("com.superlogical.terminal.process", {
+		session_id = session_id,
+		block_id = block_id,
+	})
+	if process == nil then
+		return nil, err
+	end
+
+	local foreground = process.foreground
+	local child = process.child
+
+	-- No running process at all: the pane has no live work.
+	if foreground == nil then
+		return child == nil
+	end
+
+	local name = foreground.name or foreground.invoked_path
+	if not is_shell_name(name) then
+		return false
+	end
+
+	-- A nested shell has an outer shell as its child. A login wrapper is fine.
+	if child ~= nil and is_shell_name(child.name) and child.pid ~= foreground.pid then
+		return false
+	end
+
+	if child_counts == nil then
+		return nil, "could not inspect the process tree"
+	end
+	if (child_counts[tostring(foreground.pid)] or 0) > 0 then
+		return false
+	end
+
+	return true
+end
+
+local function discover_prunable_sessions(ctx, include_current)
 	local sessions, list_err = rex.call("session.list", {})
 	if sessions == nil then
-		return fail("list_failed", "could not list sessions", {
-			error = list_err,
-		})
+		return nil, list_err
 	end
 
+	local child_counts, child_counts_err = child_process_counts()
 	local candidates = {}
-	local destroyed = {}
 	local skipped = {}
 	local errors = {}
 
@@ -497,32 +573,37 @@ local function prune_empty_sessions(ctx, args)
 				else
 					local windows = view.windows or {}
 					local blocks = listed.blocks or {}
-					local entry = {
-						label = session.label,
-						session_id = session.session_id,
-						windows = #windows,
-						blocks = #blocks,
-					}
+					local idle_shells = 0
+					local all_idle = true
 
-					if #windows == 0 and #blocks == 0 then
-						candidates[#candidates + 1] = entry
-
-						if not dry_run then
-							local destroyed_result, destroy_err = rex.call("session.destroy", {
+					for _, block in ipairs(blocks) do
+						local idle, idle_err = is_idle_shell(session.session_id, block.block_id, child_counts)
+						if idle == nil then
+							errors[#errors + 1] = {
+								code = "process_inspection_failed",
+								label = session.label,
 								session_id = session.session_id,
-								undoable_for_secs = 0,
-							})
-							if destroyed_result == nil then
-								errors[#errors + 1] = {
-									code = "destroy_failed",
-									label = session.label,
-									session_id = session.session_id,
-									error = destroy_err,
-								}
-							else
-								destroyed[#destroyed + 1] = entry
-							end
+								block_id = block.block_id,
+								error = idle_err or child_counts_err,
+							}
+							all_idle = false
+							break
 						end
+						if not idle then
+							all_idle = false
+							break
+						end
+						idle_shells = idle_shells + 1
+					end
+
+					if all_idle then
+						candidates[#candidates + 1] = {
+							label = session.label,
+							session_id = session.session_id,
+							windows = #windows,
+							blocks = #blocks,
+							idle_shells = idle_shells,
+						}
 					end
 				end
 			end
@@ -530,13 +611,181 @@ local function prune_empty_sessions(ctx, args)
 	end
 
 	return {
+		candidates = candidates,
+		skipped = skipped,
+		errors = errors,
+	}
+end
+
+local function destroy_sessions(candidates)
+	local destroyed = {}
+	local errors = {}
+
+	for _, candidate in ipairs(candidates) do
+		local attached, attach_err = rex.call("session.attach", {
+			session_id = candidate.session_id,
+		})
+		if attached == nil then
+			errors[#errors + 1] = {
+				code = "attach_failed",
+				label = candidate.label,
+				session_id = candidate.session_id,
+				error = attach_err,
+			}
+		else
+			local result, destroy_err = rex.call("session.destroy", {
+				session_id = candidate.session_id,
+				undoable_for_secs = 0,
+			})
+			if result == nil then
+				errors[#errors + 1] = {
+					code = "destroy_failed",
+					label = candidate.label,
+					session_id = candidate.session_id,
+					error = destroy_err,
+				}
+			else
+				destroyed[#destroyed + 1] = candidate
+			end
+		end
+	end
+
+	return destroyed, errors
+end
+
+local function prune_empty_sessions(ctx, args)
+	local dry_run = args.dry_run
+	if dry_run == nil then
+		dry_run = true
+	end
+	local confirm = args.confirm == true
+	local include_current = args.include_current == true
+
+	if not dry_run and not confirm then
+		return fail("confirmation_required", "set confirm=true to destroy empty sessions")
+	end
+
+	local discovery, discover_err = discover_prunable_sessions(ctx, include_current)
+	if discovery == nil then
+		return fail("list_failed", "could not list sessions", {
+			error = discover_err,
+		})
+	end
+
+	local destroyed = {}
+	local errors = discovery.errors
+
+	if not dry_run then
+		destroyed, errors = destroy_sessions(discovery.candidates)
+	end
+
+	return {
 		ok = true,
 		dry_run = dry_run,
 		include_current = include_current,
-		candidates = candidates,
+		candidates = discovery.candidates,
 		destroyed = destroyed,
-		skipped = skipped,
+		skipped = discovery.skipped,
 		errors = errors,
+	}
+end
+
+local function palette_prune_empty_sessions(ctx)
+	local discovery, discover_err = discover_prunable_sessions(ctx, false)
+	if discovery == nil then
+		return fail("list_failed", "could not list sessions", {
+			error = discover_err,
+		})
+	end
+
+	if #discovery.candidates == 0 then
+		rex.ui.pick({
+			title = "No empty sessions",
+			items = {
+				{ id = "none", title = "No empty sessions", icon = "check" },
+			},
+			confirm = "Close",
+		})
+		return {
+			ok = true,
+			dry_run = false,
+			cancelled = false,
+			candidates = {},
+			destroyed = {},
+			skipped = discovery.skipped,
+			errors = discovery.errors,
+		}
+	end
+
+	local items = {}
+	for _, candidate in ipairs(discovery.candidates) do
+		items[#items + 1] = {
+			id = candidate.session_id,
+			title = candidate.label,
+			subtitle = candidate.blocks == 0 and "no blocks"
+				or (candidate.idle_shells .. " idle shell" .. (candidate.idle_shells == 1 and "" or "s")),
+			icon = "terminal",
+		}
+	end
+
+	local selected, why = rex.ui.pick({
+		title = "Prune Empty Sessions",
+		placeholder = "Select sessions to destroy",
+		multiple = true,
+		confirm = "Prune selected",
+		items = items,
+	})
+	if selected == nil then
+		return {
+			ok = true,
+			dry_run = false,
+			cancelled = true,
+			reason = why,
+			candidates = discovery.candidates,
+			destroyed = {},
+			skipped = discovery.skipped,
+			errors = discovery.errors,
+		}
+	end
+
+	local selected_ids = {}
+	for _, id in ipairs(selected) do
+		selected_ids[id] = true
+	end
+
+	local chosen = {}
+	for _, candidate in ipairs(discovery.candidates) do
+		if selected_ids[candidate.session_id] then
+			chosen[#chosen + 1] = candidate
+		end
+	end
+
+	local destroyed, destroy_errors = destroy_sessions(chosen)
+	if #destroy_errors > 0 then
+		local error_items = {}
+		for _, err in ipairs(destroy_errors) do
+			error_items[#error_items + 1] = {
+				id = err.session_id or err.label or "error",
+				title = err.label or err.session_id or "unknown session",
+				subtitle = err.code,
+				icon = "gear",
+			}
+		end
+		rex.ui.pick({
+			title = "Some sessions could not be pruned",
+			items = error_items,
+			confirm = "Close",
+		})
+	end
+
+	return {
+		ok = true,
+		dry_run = false,
+		cancelled = false,
+		candidates = discovery.candidates,
+		destroyed = destroyed,
+		skipped = discovery.skipped,
+		errors = destroy_errors,
 	}
 end
 
@@ -791,15 +1040,18 @@ rex.action({
 
 rex.action({
 	name = "prune_empty_sessions",
-	title = "Prune Empty Sessions",
+	title = "Prune Empty Sessions…",
 	category = "Maintenance",
-	description = "List sessions with no windows or blocks, and optionally destroy them.",
+	description = "List sessions with no live work, and optionally destroy them.",
 	args = {
 		dry_run = "boolean?",
 		confirm = "boolean?",
 		include_current = "boolean?",
 	},
 	run = function(ctx, args)
+		if ctx.origin == "palette" then
+			return palette_prune_empty_sessions(ctx)
+		end
 		return prune_empty_sessions(ctx, args)
 	end,
 })
