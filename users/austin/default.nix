@@ -319,7 +319,8 @@ lib.mkMerge [
       # stern
       talosctl
       taplo
-      # termpdfpy # terminal pdf viewer
+      # Terminal PDF viewer; Darwin support comes from the nix/hacks overlay.
+      meowpdf
       tdf
       pay-respects
       tlrc
