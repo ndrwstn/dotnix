@@ -699,17 +699,9 @@ local function palette_prune_empty_sessions(ctx)
 	end
 
 	if #discovery.candidates == 0 then
-		rex.ui.pick({
-			title = "No empty sessions",
-			items = {
-				{ id = "none", title = "No empty sessions", icon = "check" },
-			},
-			confirm = "Close",
-		})
 		return {
 			ok = true,
 			dry_run = false,
-			cancelled = false,
 			candidates = {},
 			destroyed = {},
 			skipped = discovery.skipped,
@@ -717,50 +709,15 @@ local function palette_prune_empty_sessions(ctx)
 		}
 	end
 
-	local items = {}
-	for _, candidate in ipairs(discovery.candidates) do
-		items[#items + 1] = {
-			id = candidate.session_id,
-			title = candidate.label,
-			subtitle = candidate.blocks == 0 and "no blocks"
-				or (candidate.idle_shells .. " idle shell" .. (candidate.idle_shells == 1 and "" or "s")),
-			icon = "terminal",
-		}
+	local destroyed, destroy_errors = destroy_sessions(discovery.candidates)
+	local errors = {}
+	for _, err in ipairs(discovery.errors) do
+		errors[#errors + 1] = err
+	end
+	for _, err in ipairs(destroy_errors) do
+		errors[#errors + 1] = err
 	end
 
-	local selected, why = rex.ui.pick({
-		title = "Prune Empty Sessions",
-		placeholder = "Select sessions to destroy",
-		multiple = true,
-		confirm = "Prune selected",
-		items = items,
-	})
-	if selected == nil then
-		return {
-			ok = true,
-			dry_run = false,
-			cancelled = true,
-			reason = why,
-			candidates = discovery.candidates,
-			destroyed = {},
-			skipped = discovery.skipped,
-			errors = discovery.errors,
-		}
-	end
-
-	local selected_ids = {}
-	for _, id in ipairs(selected) do
-		selected_ids[id] = true
-	end
-
-	local chosen = {}
-	for _, candidate in ipairs(discovery.candidates) do
-		if selected_ids[candidate.session_id] then
-			chosen[#chosen + 1] = candidate
-		end
-	end
-
-	local destroyed, destroy_errors = destroy_sessions(chosen)
 	if #destroy_errors > 0 then
 		local error_items = {}
 		for _, err in ipairs(destroy_errors) do
@@ -781,11 +738,10 @@ local function palette_prune_empty_sessions(ctx)
 	return {
 		ok = true,
 		dry_run = false,
-		cancelled = false,
 		candidates = discovery.candidates,
 		destroyed = destroyed,
 		skipped = discovery.skipped,
-		errors = destroy_errors,
+		errors = errors,
 	}
 end
 
