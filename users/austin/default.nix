@@ -10,6 +10,8 @@
 , osConfig ? { }
 , hostName ? "unknown"
 , nur ? null
+, rex ? null
+, rexSupported ? false
 , ...
 }:
 let
@@ -466,6 +468,9 @@ lib.mkMerge [
 
   # Import tmux configuration
   (import ./tmux.nix { inherit config pkgs lib; })
+
+  # Import Rex terminal multiplexer support
+  (import ./rex.nix { inherit config pkgs lib rex rexSupported hostName; })
 
   # Import sesh session manager
   (import ./sesh.nix { inherit config pkgs lib; })

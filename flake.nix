@@ -81,6 +81,7 @@
     , nixautopkgs
     , mcp-servers-nix
     , nur
+    , rex
     , vicinae
 
     , ...
@@ -152,6 +153,13 @@
           # Detect OS type from system string
           osType = if nixpkgs.lib.hasSuffix "-linux" systemType then "nixos" else "darwin";
 
+          # Rex publishes Linux binaries and an Apple-silicon macOS binary.
+          rexSupported = builtins.elem systemType [
+            "x86_64-linux"
+            "aarch64-linux"
+            "aarch64-darwin"
+          ];
+
           # Get appropriate system configuration
           sysConfig = systemConfig osType;
 
@@ -207,7 +215,7 @@
                   else usersDir + "/${user}";
               in
               import userProfile {
-                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName;
+                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported;
               };
           };
 
@@ -272,19 +280,19 @@
                 darwin-login-items.darwinModules.default
               ]
               ++ [
-                ({ config, ... }: {
+                ({ config, pkgs, ... }: {
                   home-manager.useGlobalPkgs = true;
                   home-manager.useUserPackages = true;
                   home-manager.users = userConfigSet;
                   home-manager.backupFileExtension = "hmbak";
                   home-manager.extraSpecialArgs = {
-                    inherit unstable autopkgs opencode hunk mcppkgs;
+                    inherit unstable autopkgs opencode hunk mcppkgs rex rexSupported;
                     hostName = name;
                   };
                   home-manager.sharedModules = [
                     nixvim.homeModules.nixvim
                     vicinae.homeManagerModules.default
-                  ];
+                  ] ++ nixpkgs.lib.optional rexSupported rex.homeManagerModules.default;
                 })
               ]
               ++ sharedModules;
