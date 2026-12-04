@@ -62,6 +62,9 @@
     # Note: Not using 'follows' to ensure we use upstream's nixpkgs pin,
     # which aligns with their Cachix cache and avoids unnecessary rebuilds
     vicinae.url = "github:vicinaehq/vicinae";
+
+    # Superlogical Rex terminal multiplexer (prebuilt binary flake)
+    rex.url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
   };
 
   outputs =
