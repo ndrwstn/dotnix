@@ -27,6 +27,23 @@ connect. This log maps each piece to what breaks and what replaces it.
   `vaults.json`, `items.json`, `ssh-keys.json`, `api-credentials.json`.
   They contain metadata only (title, ID, vault, category, timestamps).
 
+## What uses `op://` vs. the agent
+
+- **`op://` appears only in the template** in `users/austin/1password.nix`:
+  three commented `export` lines (BrightData, Exa.ai, Obsidian MCP). No other
+  tracked file uses an `op://` URI.
+- **`op` is invoked only there**, via `op signin` and `op inject` in the shell
+  init. No other scripts call `op`.
+- **SSH does not use `op://`.** It uses the 1Password SSH agent configured in
+  `users/austin/ssh.nix` (`IdentityAgent`, fingerprint `.pub` matching) plus the
+  `SSH_AUTH_SOCK` exports. The agent signs; the CLI is not involved.
+- **The remote builder is independent.** `features/remote-builder/default.nix`
+  sets `IdentityAgent none` and uses `key-nixbuilder.age`; it will not break when
+  the 1P agent is removed.
+- **`1Password for Safari`** is a separate macOS App Store app in
+  `homebrew.masApps`, not an `op://` consumer. It is a browser integration and
+  must be removed manually (`masApps` entries do not uninstall apps).
+
 ## Legend
 
 | Status     | Meaning                                                      |
@@ -141,6 +158,7 @@ Statuses are `pending` until the unwire commit lands; this is the pre-unwire map
 | GUI autostart                            | `users/austin/nixos/1password.nix` (systemd user unit `_1password`)                                         | n/a                                          | The app no longer starts at login             | 1Password not running until launched                                                             | Launch manually for copy/paste                                            | keep GUI          |
 | Polkit / system auth                     | `systems/nixos/1password.nix` (`polkitPolicyOwners = [ "austin" ]`)                                         | n/a                                          | GUI falls back to account password            | Password prompt instead of system auth                                                           | None; Bitwarden later                                                     | pending           |
 | Browser integration allowlist            | `systems/nixos/1password.nix` (`/etc/1password/custom_allowed_browsers`)                                    | n/a                                          | Browser extension cannot connect              | "1Password is not connected"                                                                     | Bitwarden extension later                                                 | pending           |
+| `1Password for Safari` (macOS App Store) | `users/austin/darwin/homebrew.nix` (`masApps`) | n/a | Safari extension remains installed; `masApps` does not uninstall apps | Extension stays and may try to connect | Manually remove the app/extension; Bitwarden Safari extension later | pending (manual) |
 | macOS CLI cask                           | `users/austin/darwin/homebrew.nix` (`1password-cli`)                                                        | n/a                                          | No `op` on macOS                              | `command not found`                                                                              | Ad hoc `nix run` or GUI                                                   | pending           |
 | `OP_PLUGIN_ALIASES_SOURCED`              | `users/austin/nixos/default.nix`                                                                            | n/a                                          | `op` plugin aliases gone                      | Minor                                                                                            | None                                                                      | pending           |
 | `P` keybind                              | `users/austin/nixos/hyprland/default.nix`, `users/austin/nixos/i3/default.nix`                              | n/a                                          | Key no longer opens the vault                 | Key does nothing                                                                                 | Keep pointing at the 1P GUI, or Bitwarden later                           | keep (decision)   |
