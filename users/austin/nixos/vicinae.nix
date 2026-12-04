@@ -13,7 +13,7 @@ in
 {
   programs.vicinae = {
     enable = true;
-    package = pkgs.vicinae;
+    # package defaults to the vicinae flake's package.
     # Vicinae shows "uwsm app --" as a default/placeholder launch prefix, but
     # empty/unset still allows auto-detection of uwsm. Set a non-empty no-op
     # prefix to force direct app launching.
