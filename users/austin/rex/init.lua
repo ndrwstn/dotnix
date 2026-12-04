@@ -437,6 +437,109 @@ local function created_windows(result, meta, expected_windows)
 	return windows
 end
 
+local function prune_empty_sessions(ctx, args)
+	local dry_run = args.dry_run
+	if dry_run == nil then
+		dry_run = true
+	end
+	local confirm = args.confirm == true
+	local include_current = args.include_current == true
+
+	if not dry_run and not confirm then
+		return fail("confirmation_required", "set confirm=true to destroy empty sessions")
+	end
+
+	local sessions, list_err = rex.call("session.list", {})
+	if sessions == nil then
+		return fail("list_failed", "could not list sessions", {
+			error = list_err,
+		})
+	end
+
+	local candidates = {}
+	local destroyed = {}
+	local skipped = {}
+	local errors = {}
+
+	for _, session in ipairs(sessions.sessions or {}) do
+		if not include_current and ctx.session_id ~= nil and session.session_id == ctx.session_id then
+			skipped[#skipped + 1] = {
+				label = session.label,
+				session_id = session.session_id,
+				reason = "current_session",
+			}
+		else
+			local attached, attach_err = rex.call("session.attach", {
+				session_id = session.session_id,
+			})
+			if attached == nil then
+				errors[#errors + 1] = {
+					code = "attach_failed",
+					label = session.label,
+					session_id = session.session_id,
+					error = attach_err,
+				}
+			else
+				local view, view_err = rex.call("session.view", {
+					session_id = session.session_id,
+				})
+				local listed, list_blocks_err = rex.call("session.list_blocks", {
+					session_id = session.session_id,
+				})
+
+				if view == nil or listed == nil then
+					errors[#errors + 1] = {
+						code = "inspect_failed",
+						label = session.label,
+						session_id = session.session_id,
+						error = view_err or list_blocks_err,
+					}
+				else
+					local windows = view.windows or {}
+					local blocks = listed.blocks or {}
+					local entry = {
+						label = session.label,
+						session_id = session.session_id,
+						windows = #windows,
+						blocks = #blocks,
+					}
+
+					if #windows == 0 and #blocks == 0 then
+						candidates[#candidates + 1] = entry
+
+						if not dry_run then
+							local destroyed_result, destroy_err = rex.call("session.destroy", {
+								session_id = session.session_id,
+								undoable_for_secs = 0,
+							})
+							if destroyed_result == nil then
+								errors[#errors + 1] = {
+									code = "destroy_failed",
+									label = session.label,
+									session_id = session.session_id,
+									error = destroy_err,
+								}
+							else
+								destroyed[#destroyed + 1] = entry
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	return {
+		ok = true,
+		dry_run = dry_run,
+		include_current = include_current,
+		candidates = candidates,
+		destroyed = destroyed,
+		skipped = skipped,
+		errors = errors,
+	}
+end
+
 local function init_project(args)
 	local warnings = {}
 
@@ -683,5 +786,20 @@ rex.action({
 	},
 	run = function(_, args)
 		return init_project(args)
+	end,
+})
+
+rex.action({
+	name = "prune_empty_sessions",
+	title = "Prune Empty Sessions",
+	category = "Maintenance",
+	description = "List sessions with no windows or blocks, and optionally destroy them.",
+	args = {
+		dry_run = "boolean?",
+		confirm = "boolean?",
+		include_current = "boolean?",
+	},
+	run = function(ctx, args)
+		return prune_empty_sessions(ctx, args)
 	end,
 })
