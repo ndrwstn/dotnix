@@ -1,4 +1,4 @@
-{ lib, vicinae }:
+{ lib }:
 
 let
   mkHack =
@@ -13,7 +13,6 @@ let
     };
 
   msitools = import ../overlays/msitools.nix { inherit mkHack; };
-  vicinaeHack = import ../overlays/vicinae.nix { inherit mkHack; inherit vicinae; };
 
   naphthalene = mkHack {
     name = "naphthalene-build-parallelism";
@@ -21,7 +20,7 @@ let
     description = "Naphthalene's build concurrency and memory ceiling are pinned to its 12 GiB container (cores = 3, client maxJobs = 2, user.slice MemoryHigh/MemoryMax).";
   };
 
-  all = [ msitools.hack vicinaeHack.hack naphthalene ];
+  all = [ msitools.hack naphthalene ];
 
   warningsFor = hacks: map (hack: hack.warning) hacks;
 in
@@ -29,8 +28,8 @@ in
   inherit all naphthalene;
 
   nixos = {
-    overlays = [ msitools.overlay vicinaeHack.overlay ];
-    warnings = warningsFor [ msitools.hack vicinaeHack.hack ];
+    overlays = [ msitools.overlay ];
+    warnings = warningsFor [ msitools.hack ];
   };
 
   darwin = {
