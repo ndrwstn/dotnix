@@ -13,6 +13,11 @@ let
     };
 
   msitools = import ../overlays/msitools.nix { inherit mkHack; };
+  meowpdfHack = import ../overlays/meowpdf.nix { inherit mkHack; };
+
+  # Overlays that are safe to apply on every platform.  The meowpdf overlay
+  # only widens meta.platforms, so it is a no-op on Linux.
+  commonOverlays = [ meowpdfHack.overlay ];
 
   naphthalene = mkHack {
     name = "naphthalene-build-parallelism";
@@ -20,7 +25,7 @@ let
     description = "Naphthalene's build concurrency and memory ceiling are pinned to its 12 GiB container (cores = 3, client maxJobs = 2, user.slice MemoryHigh/MemoryMax).";
   };
 
-  all = [ msitools.hack naphthalene ];
+  all = [ msitools.hack meowpdfHack.hack naphthalene ];
 
   warningsFor = hacks: map (hack: hack.warning) hacks;
 in
@@ -28,13 +33,13 @@ in
   inherit all naphthalene;
 
   nixos = {
-    overlays = [ msitools.overlay ];
+    overlays = commonOverlays ++ [ msitools.overlay ];
     warnings = warningsFor [ msitools.hack ];
   };
 
   darwin = {
-    overlays = [ ];
-    warnings = [ ];
+    overlays = commonOverlays;
+    warnings = warningsFor [ meowpdfHack.hack ];
   };
 
   check =
