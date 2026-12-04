@@ -227,11 +227,25 @@
         ]
       },
       "locked": {
+<<<<<<< HEAD
         "lastModified": 1796569212,
         "narHash": "sha256-h/0C3o0uJN4yzqAGICp23cMKweKvFdwgR0O9KqTDp8k=",
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+        "lastModified": 1796062022,
+        "narHash": "sha256-/YcZRpwASkDmi9GkWwRL1OSCqIQg4NZrQkPa/AVmz1k=",
+=======
+        "lastModified": 1796415608,
+        "narHash": "sha256-cYmh58lAsZ69VzoYtf7kmbA+gx6vk8EsJ+ODKNiItjc=",
+>>>>>>> d447eac (update(lock): refresh flake inputs)
         "owner": "natsukium",
         "repo": "mcp-servers-nix",
+<<<<<<< HEAD
         "rev": "25811bcd88f0f22db7a40f76fd5ddeba78467ed5",
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+        "rev": "31c1844ead1ad033df479dbf3db037728b2c4248",
+=======
+        "rev": "546699b3b1c93fb90e09c07e42dfd0b5d2a6d934",
+>>>>>>> d447eac (update(lock): refresh flake inputs)
         "type": "github"
       },
       "original": {
@@ -368,11 +382,25 @@
     },
     "nixpkgs-unstable": {
       "locked": {
+<<<<<<< HEAD
         "lastModified": 1796122893,
         "narHash": "sha256-yWdn0ZJynCd2MH6Phnh4CBRNBgvkEQt07eGAvPh0yQ8=",
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+        "lastModified": 1796020869,
+        "narHash": "sha256-jUnXp3BS27F5TjsJ9xoY1wd+FWLFX8XU2AI+4c2gSBo=",
+=======
+        "lastModified": 1796090349,
+        "narHash": "sha256-5srci57zsJ5GoJXaLjCpxTUI/D8FJTt+uDCcC4gMcC0=",
+>>>>>>> d447eac (update(lock): refresh flake inputs)
         "owner": "NixOS",
         "repo": "nixpkgs",
+<<<<<<< HEAD
         "rev": "0239e8531fa85b5e6c75eb4bac462c20a9aae230",
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+        "rev": "7687e73ff4391c39d61e37f5628756e47bfb0cdf",
+=======
+        "rev": "478c8314389ef60a6286b825d8ab363ab62f73bd",
+>>>>>>> d447eac (update(lock): refresh flake inputs)
         "type": "github"
       },
       "original": {
@@ -400,11 +428,25 @@
     },
     "nixpkgs_3": {
       "locked": {
+<<<<<<< HEAD
         "lastModified": 1796369363,
         "narHash": "sha256-ZFSdGT2a6iMRkmZY7tVc6Tuxuh2+udijk/COzwU+9Uo=",
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+        "lastModified": 1793865203,
+        "narHash": "sha256-/cpdPHaySDIyCgZI6EWngiM6jK3YLUNzv1b7lTzy6Bk=",
+=======
+        "lastModified": 1795963614,
+        "narHash": "sha256-n1a5xx+EsopmJXtW7iCKm/ZdWxndx4FJT8ZFpGbvkXo=",
+>>>>>>> d447eac (update(lock): refresh flake inputs)
         "owner": "NixOS",
         "repo": "nixpkgs",
+<<<<<<< HEAD
         "rev": "64ac961a07ffd23b52f06ae9f6e6fc84dad7906e",
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+        "rev": "c56a87d8e41ce69bd2af57eb35dcc117a9dfca33",
+=======
+        "rev": "9aa1957a97793db1ac0df0b9f6a9d1da286a24f9",
+>>>>>>> d447eac (update(lock): refresh flake inputs)
         "type": "github"
       },
       "original": {
@@ -450,11 +492,25 @@
         "systems": "systems_2"
       },
       "locked": {
+<<<<<<< HEAD
         "lastModified": 1796530443,
         "narHash": "sha256-tW18EXk3f9RbdTUf/RaMvxIzT8aQ8w4OMgbt93NEgBU=",
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+        "lastModified": 1794351795,
+        "narHash": "sha256-UHEzSMFI/2M3e+tvFT+D3kHp0aAeAjb9AjVL1CEaZ3I=",
+=======
+        "lastModified": 1796144574,
+        "narHash": "sha256-RDehDrqedSMJjqhJigiXvE24gCAcqrRLrt5C7Fo1+T8=",
+>>>>>>> d447eac (update(lock): refresh flake inputs)
         "owner": "nix-community",
         "repo": "nixvim",
+<<<<<<< HEAD
         "rev": "cebf1fb08fcc90050c6bc2710f704eb9292a4a22",
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+        "rev": "1523bd93bd60b4a667510664e7863d8fe56eb128",
+=======
+        "rev": "92130fd4864bfb8d53d42ba4277aa52efa8138b0",
+>>>>>>> d447eac (update(lock): refresh flake inputs)
         "type": "github"
       },
       "original": {
@@ -486,6 +542,52 @@
         "type": "github"
       }
     },
+<<<<<<< HEAD
+||||||| parent of d447eac (update(lock): refresh flake inputs)
+    "nur": {
+      "inputs": {
+        "flake-parts": "flake-parts_4",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796098254,
+        "narHash": "sha256-caTl8REjEIQbvy34HVjtsDafhb8NalDG714Gc+uz7oY=",
+        "owner": "nix-community",
+        "repo": "NUR",
+        "rev": "019b8bdcab81ce681d94b25e014cf004d17f5f04",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "NUR",
+        "type": "github"
+      }
+    },
+=======
+    "nur": {
+      "inputs": {
+        "flake-parts": "flake-parts_4",
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796421046,
+        "narHash": "sha256-MhnSzF1uDN9xf2aomDPDZI3jA5RKENSgYNsvAqvqDkc=",
+        "owner": "nix-community",
+        "repo": "NUR",
+        "rev": "16974094f9bbebec08ae19b6c3ccd0fb9c9f168a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "NUR",
+        "type": "github"
+      }
+    },
+>>>>>>> d447eac (update(lock): refresh flake inputs)
     "rex": {
       "inputs": {
         "nixpkgs": "nixpkgs_4"
