@@ -87,7 +87,6 @@
       autoDiscovery = import ./lib/auto-discovery.nix { inherit (nixpkgs) lib; };
       hackFixes = import ./lib/check-hacks-fixes.nix {
         inherit (nixpkgs) lib;
-        inherit vicinae;
       };
 
       # System types to support
