@@ -102,6 +102,12 @@ lib.mkMerge [
         input = {
           kb_layout = "us";
 
+          # Start every keyboard with NumLock engaged so the numeric keypad
+          # types digits instead of navigation keys. Hyprland applies this
+          # whenever a keyboard's keymap is set (session start, dock/undock,
+          # receiver reconnect); NumLock can still be toggled off manually.
+          numlock_by_default = true;
+
           follow_mouse = 1;
           sensitivity = 0;
           accel_profile = "adaptive"; # GNOME-style speed-dependent acceleration
