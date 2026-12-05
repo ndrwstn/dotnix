@@ -49,6 +49,16 @@ lib.mkMerge [
     };
   })
 
+  # GNOME: start sessions with NumLock on. Mutter restores numlock-state only
+  # when remember-numlock-state is enabled (setting it to false forces NumLock
+  # off), so both keys are set explicitly here.
+  (lib.mkIf (hasWindowManager "gnome") {
+    dconf.settings."org/gnome/desktop/peripherals/keyboard" = {
+      numlock-state = true;
+      remember-numlock-state = true;
+    };
+  })
+
   # nixos packages
   (import ./packages.nix { inherit config pkgs unstable; })
 
