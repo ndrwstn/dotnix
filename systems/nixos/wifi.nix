@@ -18,6 +18,17 @@
     powersave = false;
   };
 
+  # Broadcom wl cannot reliably re-authenticate on this 5 GHz AP after
+  # NetworkManager deinitializes the interface. switch-to-configuration
+  # restarts NetworkManager whenever its unit changes (any nixpkgs bump
+  # changes the networkmanager store path), which can leave the laptop
+  # offline and makes NetworkManager-wait-online fail the activation with
+  # exit code 4. Keep both units running across switch activations; their
+  # new definitions take effect on the next boot. To apply NetworkManager
+  # changes immediately, restart it manually and recover wl if needed.
+  systemd.services.NetworkManager.restartIfChanged = false;
+  systemd.services."NetworkManager-wait-online".restartIfChanged = false;
+
   systemd.services.astn-wifi = {
     description = "Provision configured Wi-Fi NetworkManager profiles";
     after = [ "NetworkManager.service" "agenix.service" ];
