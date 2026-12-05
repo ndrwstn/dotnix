@@ -8,9 +8,13 @@ let
   # rbw-agent's socket. Linux uses XDG_RUNTIME_DIR; Darwin uses the per-user
   # temporary directory. The stable ~/.ssh/rbw-agent.sock symlink lets
   # IdentityAgent point at one path on both platforms.
+  #
+  # Use the absolute /usr/bin/getconf: nix-darwin's activation script does not
+  # necessarily have /usr/bin on PATH, and an empty result creates a broken
+  # /rbw-<uid>/ssh-agent-socket symlink.
   rbwSocket =
     if pkgs.stdenv.isDarwin
-    then "$(getconf DARWIN_USER_TEMP_DIR)/rbw-$(id -u)/ssh-agent-socket"
+    then "$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)/rbw-$(id -u)/ssh-agent-socket"
     else "\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/rbw/ssh-agent-socket";
 
   stableSocket = "${config.home.homeDirectory}/.ssh/rbw-agent.sock";
