@@ -49,6 +49,24 @@ let
     (pkgs.python311Packages.requiredPythonModules [
       pkgs.python311Packages.pyspacemouse
     ]);
+
+  # Install VaultConnect through LibreWolf's policy rather than the Home
+  # Manager profile extensions directory: the browser's default uBlock policy
+  # owns that directory and replaces the Home Manager symlink when it adds
+  # uBlock. extraPrefs allows the unsigned XPI from the fork.
+  vaultconnectXpi = inputs.vaultconnect.packages.${pkgs.stdenv.hostPlatform.system}.vaultconnect-xpi;
+  librewolf = pkgs.librewolf.override {
+    extraPolicies = {
+      ExtensionSettings."${vaultconnectXpi.extid}" = {
+        installation_mode = "normal_installed";
+        install_url = "file://${vaultconnectXpi}/vaultconnect.xpi";
+      };
+    };
+    extraPrefs = ''
+      pref("xpinstall.signatures.required", false);
+      pref("extensions.autoDisableScopes", 0);
+    '';
+  };
 in
 {
   # Import the apps modules and agenix configuration
@@ -63,7 +81,7 @@ in
   # any GUI apps must be added system-wide
   environment.systemPackages = [
     pkgs.firefox
-    pkgs.librewolf
+    librewolf
     pkgs.neovide
   ];
 
