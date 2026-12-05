@@ -6,10 +6,17 @@
 }: {
   clipboard = { register = "unnamedplus"; };
 
+  # VimTeX: use tdf in the existing Rex pane on Darwin. Skim is kept as a
+  # commented fallback below until the tdf workflow settles.
+  globals = lib.mkIf pkgs.stdenv.isDarwin {
+    vimtex_view_general_viewer = "tdf-rex";
+    vimtex_view_general_options = "@pdf";
+    vimtex_view_automatic = 0;
+  };
+
   # Disable nixvim's auto-installed AI CLI dependencies
   # We use external installations instead (via autopkgs)
   dependencies.claude-code.enable = lib.mkForce false;
-  dependencies.copilot.enable = lib.mkForce false;
   dependencies.gemini.enable = lib.mkForce false;
   dependencies.opencode.enable = lib.mkForce false;
 
@@ -432,7 +439,13 @@
       enable = true;
       texlivePackage = texlivePackage;
       settings = {
-        view_method = (if pkgs.stdenv.isDarwin then "skim" else "zathura");
+        # tdf is the current Darwin viewer; see `tdf-rex` in default.nix.
+        # Skim remains installed via Homebrew. To switch back, set
+        # view_method = "skim" and remove the Darwin general-viewer globals
+        # at the top of this file.
+        # TODO: add a :SkimView command/keybind for SyncTeX once the tdf
+        # workflow settles.
+        view_method = (if pkgs.stdenv.isDarwin then "general" else "zathura");
         # Default to lualatex without requiring magic comments in every file
         compiler_latexmk_engines = {
           _ = "-lualatex";
@@ -500,95 +513,6 @@
     # Snacks provides zen mode with better integration
 
     # ============================================================================
-    # AI & ASSISTANCE - COPILOT
-    # ============================================================================
-    # Design Decision: Using copilot-lua for GitHub Copilot integration
-    # Provides inline AI suggestions and satisfies sidekick.nvim dependency
-    # TODO: Consider adding blink-cmp-copilot integration in the future
-    #       This would show Copilot suggestions in completion menu alongside LSP
-    #       Requires: extraPlugin for blink-cmp-copilot (not in nixpkgs)
-    #       See: https://github.com/giuxtaposition/blink-cmp-copilot
-    #       Decision: Skipped for now to avoid extraPlugin maintenance burden
-    copilot-lua = {
-      enable = true;
-      # nixvim's plugin package can come from its own nixpkgs package set,
-      # rather than the system overlay.  Keep the fixed-output hash workaround
-      # attached to the package consumed by this module as well.
-      package = pkgs.vimPlugins.copilot-lua.overrideAttrs (old: {
-        src = old.src.overrideAttrs (_: {
-          outputHash = "sha256-05f76OeWBlFmlUh90tH4XMMKfNI1jnhuIJDqYPPQokA=";
-        });
-      });
-    };
-
-    # ============================================================================
-    # AI & ASSISTANCE - SIDEKICK
-    # ============================================================================
-    # Design Decision: sidekick.nvim leverages existing Copilot subscription
-    # for NES (Next Edit Suggestions) and CLI terminal integration
-    # Requires: copilot-lua (configured above) or copilot LSP server
-    sidekick = {
-      enable = true;
-      settings = {
-        # Next Edit Suggestions (NES) - Multi-line refactorings from Copilot
-        nes = {
-          enabled = false;
-          debounce = 100;
-          diff = {
-            inline = "words";
-          };
-          trigger = {
-            events = [ "ModeChanged i:n" "TextChanged" "User SidekickNesDone" ];
-          };
-          clear = {
-            events = [ "TextChangedI" "InsertEnter" ];
-          };
-        };
-
-        # CLI Terminal Integration
-        cli = {
-          watch = true;
-          mux = {
-            backend = "tmux";
-            enabled = true;
-            create = "terminal";
-          };
-          win = {
-            layout = "right";
-            split = {
-              width = 80;
-              height = 20;
-            };
-          };
-
-          # Use external opencode from autopkgs (not nixvim's bundled version)
-          tools = {
-            opencode = {
-              cmd = [ "opencode" ]; # Uses autopkgs.opencode from PATH
-            };
-          };
-        };
-      };
-    };
-    #       };
-    #       picker = "snacks";
-    #       prompts = {
-    #         explain = "Explain {this}";
-    #         fix = "Can you fix {this}?";
-    #         tests = "Can you write tests for {this}?";
-    #       };
-    # 
-    #     # Copilot status tracking
-    #     copilot = {
-    #       status = {
-    #         enabled = true;
-    #         level.__raw = "vim.log.levels.WARN";
-    #       };
-    #     };
-    #   };
-    # };
-
-    # ============================================================================
     # CODE OVERVIEW
     # ============================================================================
     # Note: codewindow.nvim (minimap) is DISABLED for NixOS 26.05 compat.
@@ -625,23 +549,11 @@
     };
 
     # Surround text objects with quotes/brackets/tags
+    # nvim-surround v4 rejects the old `setup({ keymaps = ... })` option.
+    # The defaults (ys/yss/yS/S/gS/ds/cs/cS, <C-g>s/<C-g>S) are what we want,
+    # so no settings block is needed.
     nvim-surround = {
       enable = true;
-      settings = {
-        keymaps = {
-          insert = "<C-g>s";
-          insert_line = "<C-g>S";
-          normal = "ys";
-          normal_cur = "yss";
-          normal_line = "yS";
-          visual = "S";
-          visual_line = "gS";
-          delete = "ds";
-          change = "cs";
-          change_line = "cS";
-          f_change_line = "cS";
-        };
-      };
     };
   };
 
