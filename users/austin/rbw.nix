@@ -19,6 +19,16 @@ let
   # pinentry-tty is the terminal prompt. Revisit pinentry-gnome3 /
   # pinentry_mac / pinentry-curses later if the terminal prompt is awkward.
   pinentry = "${pkgs.pinentry-tty}/bin/pinentry-tty";
+
+  rbwConfig = {
+    email = "austin@impetuo.us";
+    base_url = "https://vault.impetuo.us";
+    identity_url = "https://vault.impetuo.us/identity";
+    ui_url = "https://vault.impetuo.us";
+    lock_timeout = 28800;
+    sync_interval = 3600;
+    pinentry = pinentry;
+  };
 in
 {
   home.packages = [
@@ -26,13 +36,18 @@ in
     pkgs.pinentry-tty
   ];
 
-  xdg.configFile."rbw/config.json".text = builtins.toJSON {
-    email = "austin@impetuo.us";
-    base_url = "https://vault.impetuo.us";
-    ui_url = "https://vault.impetuo.us";
-    lock_timeout = 28800;
-    sync_interval = 3600;
-    pinentry = pinentry;
+  # rbw uses the XDG config directory on Linux and
+  # ~/Library/Application Support on Darwin. force removes the file that
+  # `rbw config set` created manually before the Nix config existed.
+  xdg.configFile = lib.mkIf (!pkgs.stdenv.isDarwin) {
+    "rbw/config.json".text = builtins.toJSON rbwConfig;
+  };
+
+  home.file = lib.mkIf pkgs.stdenv.isDarwin {
+    "Library/Application Support/rbw/config.json" = {
+      text = builtins.toJSON rbwConfig;
+      force = true;
+    };
   };
 
   programs.zsh.initContent = lib.mkAfter ''
