@@ -25,7 +25,7 @@ let
     base_url = "https://vault.impetuo.us";
     identity_url = "https://vault.impetuo.us/identity";
     ui_url = "https://vault.impetuo.us";
-    lock_timeout = 28800;
+    lock_timeout = 7200;
     sync_interval = 3600;
     pinentry = pinentry;
   };
