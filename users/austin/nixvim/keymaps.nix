@@ -270,17 +270,6 @@
     { key = "<leader>qd"; mode = "n"; action = "<cmd>lua require('persistence').stop()<CR>"; options.desc = "Don't Save Current Session"; }
 
     # ========================================================================
-    # SIDEKICK - AI ASSISTANT
-    # ========================================================================
-    # CLI Terminal Integration
-    { key = "<leader>aa"; mode = "n"; action = "<cmd>lua require('sidekick.cli').toggle()<CR>"; options.desc = "Sidekick Toggle CLI"; }
-    { key = "<leader>as"; mode = "n"; action = "<cmd>lua require('sidekick.cli').select()<CR>"; options.desc = "Sidekick Select Tool"; }
-    { key = "<leader>ad"; mode = "n"; action = "<cmd>lua require('sidekick.cli').close()<CR>"; options.desc = "Sidekick Close Session"; }
-    { key = "<leader>at"; mode = "n"; action = "<cmd>lua require('sidekick.cli').send({ msg = '{this}' })<CR>"; options.desc = "Sidekick Send Context"; }
-    { key = "<leader>af"; mode = "n"; action = "<cmd>lua require('sidekick.cli').send({ msg = '{file}' })<CR>"; options.desc = "Sidekick Send File"; }
-    { key = "<leader>av"; mode = "x"; action = "<cmd>lua require('sidekick.cli').send({ msg = '{selection}' })<CR>"; options.desc = "Sidekick Send Selection"; }
-
-    # ========================================================================
     # CODEWINDOW - MINIMAP
     # ========================================================================
     # Toggled with <leader>Tm
