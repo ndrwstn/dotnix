@@ -133,8 +133,9 @@ let
   };
 
   # SSH client match configurations.
-  # rbw's SSH agent selects the key; no IdentityFile placeholders and no
-  # agent forwarding.
+  # rbw's agent holds the private keys; IdentityFile points at the matching
+  # public key so OpenSSH offers only that key instead of every identity in the
+  # vault. No agent forwarding.
   sshMatches =
     # Generate machine-specific matches, filtering out current machine
     (lib.mapAttrsToList
@@ -145,6 +146,7 @@ let
             HostName = machineData.hostname;
             User = machineData.user;
             Port = machineData.port;
+            IdentityFile = "~/.ssh/rbw/current.pub";
           };
         }
       )
@@ -157,6 +159,7 @@ let
           HostName = "gitea.impetuo.us";
           User = "git";
           Port = 22;
+          IdentityFile = "~/.ssh/rbw/gitea.pub";
         };
       }
       {
@@ -165,6 +168,7 @@ let
           HostName = "github.com";
           User = "git";
           Port = 22;
+          IdentityFile = "~/.ssh/rbw/github.pub";
         };
       }
       {
@@ -173,6 +177,7 @@ let
           HostName = "nietzsche.impetuo.us";
           User = "austin";
           Port = 22;
+          IdentityFile = "~/.ssh/rbw/nietzsche.pub";
         };
       }
     ];
@@ -251,6 +256,10 @@ let
             HostName = match.config.HostName or null;
             User = match.config.User or null;
             Port = match.config.Port or null;
+            IdentityFile =
+              if (match.config.IdentityFile or null) != null
+              then [ match.config.IdentityFile ]
+              else null;
           };
         in
         {
@@ -293,6 +302,9 @@ in
 
     # Global options (unindented, at top of config)
     extraOptionOverrides = {
+      # Only offer the IdentityFile selected for each host. rbw holds many
+      # keys; letting the agent offer all of them trips MaxAuthTries.
+      IdentitiesOnly = "yes";
       # Terminal and security settings
       SetEnv = {
         TERM = "xterm-256color";
@@ -341,6 +353,28 @@ in
     force = true;
   };
 
+  # Public keys used as IdentityFile selectors. Private keys stay in rbw;
+  # OpenSSH offers only the selected public key and asks rbw to sign.
+  home.file.".ssh/rbw/current.pub" = lib.mkIf (currentMachine != null) {
+    text = currentMachine.key;
+    force = true;
+  };
+
+  home.file.".ssh/rbw/gitea.pub" = {
+    text = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIEJ1IM3NR7kgKuZ/zkD89KpYsQvnxTdFOKAm974PfOv";
+    force = true;
+  };
+
+  home.file.".ssh/rbw/github.pub" = {
+    text = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOvrhmMT3zfmFyOZx3buzoZBrL5RuAFnrf4PohrYjrM2";
+    force = true;
+  };
+
+  home.file.".ssh/rbw/nietzsche.pub" = {
+    text = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIETrnFlZK34DorsbbetCJoRtEHS3r7yAUI5EcSP1hX0y";
+    force = true;
+  };
+
   # Ensure writable known_hosts file exists for dynamic host entries
   home.activation.ensureWritableKnownHosts = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     if [ ! -f "$HOME/.ssh/known_hosts" ]; then
@@ -364,6 +398,18 @@ in
         $DRY_RUN_CMD cp -L "$HOME/.ssh/known_hosts_nix" "$HOME/.ssh/known_hosts_nix.tmp"
         $DRY_RUN_CMD chmod 644 "$HOME/.ssh/known_hosts_nix.tmp"
         $DRY_RUN_CMD mv "$HOME/.ssh/known_hosts_nix.tmp" "$HOME/.ssh/known_hosts_nix"
+      fi
+
+      # IdentityFile is subject to private-key permission checks even when the
+      # file only contains a public key. Copy the store symlinks to real 600
+      # files so OpenSSH accepts them.
+      if [ -d "$HOME/.ssh/rbw" ]; then
+        for f in "$HOME"/.ssh/rbw/*.pub; do
+          [ -e "$f" ] || continue
+          $DRY_RUN_CMD cp -L "$f" "$f.tmp"
+          $DRY_RUN_CMD chmod 600 "$f.tmp"
+          $DRY_RUN_CMD mv "$f.tmp" "$f"
+        done
       fi
     '';
   };
