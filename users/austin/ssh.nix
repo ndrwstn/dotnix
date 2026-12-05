@@ -146,7 +146,7 @@ let
             HostName = machineData.hostname;
             User = machineData.user;
             Port = machineData.port;
-            IdentityFile = "~/.ssh/rbw/current.pub";
+            IdentityFile = "~/.ssh/rbw/${lib.toLower hostName}.pub";
           };
         }
       )
@@ -354,8 +354,10 @@ in
   };
 
   # Public keys used as IdentityFile selectors. Private keys stay in rbw;
-  # OpenSSH offers only the selected public key and asks rbw to sign.
-  home.file.".ssh/rbw/current.pub" = lib.mkIf (currentMachine != null) {
+  # OpenSSH offers only the selected public key and asks rbw to sign. Internal
+  # hosts use this machine's key, named after the machine rather than a generic
+  # "current".
+  home.file.".ssh/rbw/${lib.toLower hostName}.pub" = lib.mkIf (currentMachine != null) {
     text = currentMachine.key;
     force = true;
   };
@@ -403,6 +405,7 @@ in
       # IdentityFile is subject to private-key permission checks even when the
       # file only contains a public key. Copy the store symlinks to real 600
       # files so OpenSSH accepts them.
+      $DRY_RUN_CMD rm -f "$HOME/.ssh/rbw/current.pub"
       if [ -d "$HOME/.ssh/rbw" ]; then
         for f in "$HOME"/.ssh/rbw/*.pub; do
           [ -e "$f" ] || continue
