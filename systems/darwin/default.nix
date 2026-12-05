@@ -62,6 +62,8 @@ in
 
   # any GUI apps must be added system-wide
   environment.systemPackages = [
+    pkgs.firefox
+    pkgs.librewolf
     pkgs.neovide
   ];
 

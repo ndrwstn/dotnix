@@ -252,7 +252,6 @@ lib.mkMerge [
       fd
       ffmpegthumbnailer
       figlet
-      firefox
       fluxcd
       # gcc
       gitleaks
@@ -341,7 +340,6 @@ lib.mkMerge [
 
       ## unstable
       # unstable.librewolf # moved to stable nixpkgs
-      pkgs.librewolf
       unstable.tea
       unstable.zmk-studio
 
@@ -364,7 +362,14 @@ lib.mkMerge [
 
       ## defined variables
       texlivePackage
-    ] ++ lib.optional (builtins.hasAttr pkgs.stdenv.hostPlatform.system hunk.packages)
+    ]
+    # Browsers are app-only on Darwin, so they are installed system-wide there
+    # (see systems/darwin/default.nix) to land in /Applications/Nix Apps.
+    ++ lib.optionals (!pkgs.stdenv.isDarwin) [
+      firefox
+      pkgs.librewolf
+    ]
+    ++ lib.optional (builtins.hasAttr pkgs.stdenv.hostPlatform.system hunk.packages)
       hunk.packages.${pkgs.stdenv.hostPlatform.system}.hunk;
   }
 
