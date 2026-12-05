@@ -126,7 +126,6 @@
       # "GarageBand" = 682658836;
       "Goodnotes" = 1444383602;
       # "Grab2Text" = 6475956137; # removed from mac apple store?
-      "Home Assistant" = 1099568401;
       # "iMovie" = 408981434;
       "Keynote" = 361285480;
       # "LiquidText" = 922765270;
