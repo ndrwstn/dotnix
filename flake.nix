@@ -46,12 +46,6 @@
     # nixautopkgs flake
     nixautopkgs.url = "github:ndrwstn/nixautopkgs/master";
 
-    # NUR repository for Firefox extensions
-    nur = {
-      url = "github:nix-community/NUR";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # MCP servers for AI tooling
     mcp-servers-nix = {
       url = "github:natsukium/mcp-servers-nix";
@@ -80,7 +74,6 @@
     , impermanence
     , nixautopkgs
     , mcp-servers-nix
-    , nur
     , rex
     , vicinae
 
@@ -114,7 +107,7 @@
             mcppkgs = mcp-servers-nix.packages.${pkgs.stdenv.hostPlatform.system};
           in
           {
-            home-manager.extraSpecialArgs = { inherit unstable autopkgs hunk mcppkgs nur; };
+            home-manager.extraSpecialArgs = { inherit unstable autopkgs hunk mcppkgs; };
           })
       ];
 
