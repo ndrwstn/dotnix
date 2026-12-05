@@ -3,11 +3,6 @@
 { lib, pkgs, hostName ? "", ... }:
 
 let
-  onePasswordSshAgent =
-    if pkgs.stdenv.isDarwin
-    then ''"~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"''
-    else "~/.1password/agent.sock";
-
   # ============================================================================
   # SSH Configuration Data
   # ============================================================================
@@ -137,13 +132,9 @@ let
     # };
   };
 
-  # SSH client match configurations
-  # This configuration solves the "SSH trying all keys" problem with 1Password by:
-  # 1. Setting IdentitiesOnly yes globally to prevent SSH from trying all available keys
-  # 2. Explicitly specifying IdentityFile for each host to use the current machine's key
-  # 3. Using deployed public key files that 1Password can match to private keys
-  # 4. Using deployed public keys for external services (gitea, github)
-  # 5. Enabling agent forwarding for all internal machine connections (for 1Password remote auth)
+  # SSH client match configurations.
+  # rbw's SSH agent selects the key; no IdentityFile placeholders and no
+  # agent forwarding.
   sshMatches =
     # Generate machine-specific matches, filtering out current machine
     (lib.mapAttrsToList
@@ -154,14 +145,11 @@ let
             HostName = machineData.hostname;
             User = machineData.user;
             Port = machineData.port;
-            IdentityFile = "~/.ssh/${formatFingerprintFilename (getCurrentMachineFingerprint hostName)}";
-            ForwardAgent = "yes"; # Enable agent forwarding for all internal machines
           };
         }
       )
       (lib.filterAttrs (name: machineData: lib.toLower name != lib.toLower hostName) machines))
     ++
-    # External services - use deployed public keys
     [
       {
         condition = "Host gitea.impetuo.us";
@@ -169,7 +157,6 @@ let
           HostName = "gitea.impetuo.us";
           User = "git";
           Port = 22;
-          IdentityFile = "~/.ssh/SHA256_TouY1NMMLjxo7N2S2GhjOnjETkcCJy6Q1Cl8rpQOL00.pub";
         };
       }
       {
@@ -178,17 +165,14 @@ let
           HostName = "github.com";
           User = "git";
           Port = 22;
-          IdentityFile = "~/.ssh/SHA256_MPuSjKyQj19d0dDRrhcqrC2d2TVC3npT6utXBPZfzWs.pub";
         };
       }
-      # nietzsche.impetuo.us using fingerprint filename
       {
         condition = "Host nietzsche.impetuo.us";
         config = {
           HostName = "nietzsche.impetuo.us";
           User = "austin";
           Port = 22;
-          IdentityFile = "~/.ssh/SHA256_NfbmzZUKXR4TU0krknzd227+DNd_1M+87SEcF7t_BaE.pub";
         };
       }
     ];
@@ -217,37 +201,6 @@ let
   # Helper function to get current machine data
   getCurrentMachine = hostName:
     machines.${lib.toLower hostName} or null;
-
-  # Helper function to format SSH key fingerprint for 1Password filename
-  formatFingerprintFilename = fingerprint:
-    let
-      cleanFingerprint = lib.replaceStrings [ ":" "/" "+" ] [ "_" "_" "_" ]
-        (lib.removePrefix "SHA256:" fingerprint);
-    in
-    "SHA256_${cleanFingerprint}.pub";
-
-  # Helper function to get agenix secret path for a machine
-  getMachineSecretPath = machineName:
-    "/run/agenix/ssh-machine-${machineName}";
-
-  # Helper function to get agenix secret path for a service key
-  getServiceSecretPath = serviceName:
-    "/run/agenix/ssh-key-${serviceName}";
-
-  # Helper function to get current machine fingerprint from JSON data
-  getCurrentMachineFingerprint = hostName:
-    let
-      fingerprintMap = {
-        monaco = "SHA256:Negs/tW0gnzGAmdESIyOYGXXNe41cx1aQvzLpuItIT4";
-        silver = "SHA256:wLzldigjBJabY5UxoEnqv7GlSA4m7cJWE272GkEDtU";
-        plutonium = "SHA256:hXkM+c7yfxEXbYrxhW4zOyzd7xV+04WlRJEezy8F2DU";
-        molybdenum = "SHA256:kmWudCpmzZJ8T3ppGx+B0W+jRVf25JLUQGmt1isac/Q";
-        siberia = "SHA256:FG87j2k1+hthlK0/t/GO5msVx2QxspoMqWkWgToSnhE";
-        naphthalene = "SHA256:HdmYZaQ5+JLrFxE1WgPFa/rUjuJGQk5n+Z5kq/Xua00";
-        "nietzsche-monaco" = "SHA256:NfbmzZUKXR4TU0krknzd227+DNd/1M+87SEcF7t/BaE";
-      };
-    in
-      fingerprintMap.${lib.toLower hostName} or null;
 
   # Generate authorized keys based on machine capabilities
   generateAuthorizedKeys = machine:
@@ -298,14 +251,6 @@ let
             HostName = match.config.HostName or null;
             User = match.config.User or null;
             Port = match.config.Port or null;
-            IdentityFile =
-              if (match.config.IdentityFile or null) != null
-              then [ match.config.IdentityFile ]
-              else null;
-            ForwardAgent =
-              if (match.config.ForwardAgent or null) == "yes"
-              then true
-              else null;
           };
         in
         {
@@ -348,8 +293,6 @@ in
 
     # Global options (unindented, at top of config)
     extraOptionOverrides = {
-      # Prevent SSH from trying all available keys - only use explicitly specified ones
-      IdentitiesOnly = "yes";
       # Terminal and security settings
       SetEnv = {
         TERM = "xterm-256color";
@@ -360,11 +303,11 @@ in
     # Host-specific settings (generates separate Host blocks)
     # NOTE: matchBlocks was renamed to settings in HM 26.05
     settings = {
-      # Use the local 1Password SSH agent only for local sessions.  In an SSH
+      # Use rbw's stable agent symlink only for local sessions. In an SSH
       # login, leave IdentityAgent unset so OpenSSH can use sshd's forwarded
-      # SSH_AUTH_SOCK instead of the remote machine's 1Password socket.
+      # SSH_AUTH_SOCK instead of the local rbw socket.
       "Match host * exec \"test -z $SSH_CONNECTION\"" = {
-        IdentityAgent = onePasswordSshAgent;
+        IdentityAgent = "~/.ssh/rbw-agent.sock";
       };
     } // generateMatchBlocks sshMatches // {
       # Manual "*" block with only desired defaults (no multiplexing options)
@@ -398,38 +341,6 @@ in
     force = true;
   };
 
-  # Deploy current machine's public key for SSH authentication  
-  # This allows IdentityFile to reference a real file while using 1Password
-  # OLD: hostname-based key deployment (replaced by fingerprint-based approach)
-  # home.file.".ssh/${lib.toLower hostName}.pub" = lib.mkIf (currentMachine != null) {
-  #   text = currentMachine.key; # The machine's public key from the machines definition
-  # };
-
-  # Deploy public keys for external services with fingerprint filenames for 1Password compatibility
-  # These are used with IdentitiesOnly to ensure only the correct key is tried
-  # force = true prevents backup conflicts when activation scripts convert symlinks to regular files
-  home.file.".ssh/SHA256_TouY1NMMLjxo7N2S2GhjOnjETkcCJy6Q1Cl8rpQOL00.pub" = {
-    text = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIEJ1IM3NR7kgKuZ/zkD89KpYsQvnxTdFOKAm974PfOv";
-    force = true;
-  };
-
-  home.file.".ssh/SHA256_MPuSjKyQj19d0dDRrhcqrC2d2TVC3npT6utXBPZfzWs.pub" = {
-    text = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOvrhmMT3zfmFyOZx3buzoZBrL5RuAFnrf4PohrYjrM2";
-    force = true;
-  };
-
-  # Deploy nietzsche-monaco public key with fingerprint filename
-  home.file.".ssh/SHA256_NfbmzZUKXR4TU0krknzd227+DNd_1M+87SEcF7t_BaE.pub" = {
-    text = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIETrnFlZK34DorsbbetCJoRtEHS3r7yAUI5EcSP1hX0y";
-    force = true;
-  };
-
-  # Deploy current machine's public key with fingerprint filename
-  home.file.".ssh/${formatFingerprintFilename (getCurrentMachineFingerprint hostName)}" = lib.mkIf (currentMachine != null) {
-    text = currentMachine.key;
-    force = true;
-  };
-
   # Ensure writable known_hosts file exists for dynamic host entries
   home.activation.ensureWritableKnownHosts = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     if [ ! -f "$HOME/.ssh/known_hosts" ]; then
@@ -437,73 +348,24 @@ in
     fi
   '';
 
-  # Deploy service keys with fingerprint filenames for 1Password compatibility
-  home.activation.deployServiceFingerprintKeys = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    # Gitea key
-    if [ -f "/run/agenix/ssh-key-gitea" ]; then
-      ${pkgs.jq}/bin/jq -r .public_key "/run/agenix/ssh-key-gitea" > "$HOME/.ssh/gitea-fingerprint.pub"
-      chmod 644 "$HOME/.ssh/gitea-fingerprint.pub"
-    fi
-    
-    # GitHub key  
-    if [ -f "/run/agenix/ssh-key-github" ]; then
-      ${pkgs.jq}/bin/jq -r .public_key "/run/agenix/ssh-key-github" > "$HOME/.ssh/github-fingerprint.pub"
-      chmod 644 "$HOME/.ssh/github-fingerprint.pub"
-    fi
-  '';
+  # Fix SSH file permissions - home-manager files are immutable Nix store
+  # symlinks; authorized_keys must be 600 and known_hosts can be 644.
+  home.activation.sshFilePermissions = {
+    after = [ "writeBoundary" ];
+    before = [ "restartVicinae" ];
+    data = ''
+      if [ -f "$HOME/.ssh/authorized_keys" ]; then
+        $DRY_RUN_CMD cp -L "$HOME/.ssh/authorized_keys" "$HOME/.ssh/authorized_keys.tmp"
+        $DRY_RUN_CMD chmod 600 "$HOME/.ssh/authorized_keys.tmp"
+        $DRY_RUN_CMD mv "$HOME/.ssh/authorized_keys.tmp" "$HOME/.ssh/authorized_keys"
+      fi
 
-  # Fix SSH file permissions - home-manager files are immutable Nix store symlinks.
-  # SSH checks IdentityFile paths with private-key permissions even when the file
-  # contains public-key text for 1Password agent matching, so those fingerprint
-  # placeholder files must be 600. Non-IdentityFile public data can remain 644.
-  home.activation.sshFilePermissions =
-    let
-      currentFingerprintFile = formatFingerprintFilename (getCurrentMachineFingerprint hostName);
-    in
-    {
-      after = [ "writeBoundary" ];
-      before = [ "restartVicinae" ];
-      data = ''
-        # Private files (600 permissions)
-        if [ -f "$HOME/.ssh/authorized_keys" ]; then
-          $DRY_RUN_CMD cp -L "$HOME/.ssh/authorized_keys" "$HOME/.ssh/authorized_keys.tmp"
-          $DRY_RUN_CMD chmod 600 "$HOME/.ssh/authorized_keys.tmp"
-          $DRY_RUN_CMD mv "$HOME/.ssh/authorized_keys.tmp" "$HOME/.ssh/authorized_keys"
-        fi
-      
-        # Public host data (644 permissions)
-        if [ -f "$HOME/.ssh/known_hosts_nix" ]; then
-          $DRY_RUN_CMD cp -L "$HOME/.ssh/known_hosts_nix" "$HOME/.ssh/known_hosts_nix.tmp"
-          $DRY_RUN_CMD chmod 644 "$HOME/.ssh/known_hosts_nix.tmp"
-          $DRY_RUN_CMD mv "$HOME/.ssh/known_hosts_nix.tmp" "$HOME/.ssh/known_hosts_nix"
-        fi
-      
-        # 1Password IdentityFile placeholders (600 permissions)
-        if [ -f "$HOME/.ssh/SHA256_TouY1NMMLjxo7N2S2GhjOnjETkcCJy6Q1Cl8rpQOL00.pub" ]; then
-          $DRY_RUN_CMD cp -L "$HOME/.ssh/SHA256_TouY1NMMLjxo7N2S2GhjOnjETkcCJy6Q1Cl8rpQOL00.pub" "$HOME/.ssh/SHA256_TouY1NMMLjxo7N2S2GhjOnjETkcCJy6Q1Cl8rpQOL00.pub.tmp"
-          $DRY_RUN_CMD chmod 600 "$HOME/.ssh/SHA256_TouY1NMMLjxo7N2S2GhjOnjETkcCJy6Q1Cl8rpQOL00.pub.tmp"
-          $DRY_RUN_CMD mv "$HOME/.ssh/SHA256_TouY1NMMLjxo7N2S2GhjOnjETkcCJy6Q1Cl8rpQOL00.pub.tmp" "$HOME/.ssh/SHA256_TouY1NMMLjxo7N2S2GhjOnjETkcCJy6Q1Cl8rpQOL00.pub"
-        fi
-      
-        if [ -f "$HOME/.ssh/SHA256_MPuSjKyQj19d0dDRrhcqrC2d2TVC3npT6utXBPZfzWs.pub" ]; then
-          $DRY_RUN_CMD cp -L "$HOME/.ssh/SHA256_MPuSjKyQj19d0dDRrhcqrC2d2TVC3npT6utXBPZfzWs.pub" "$HOME/.ssh/SHA256_MPuSjKyQj19d0dDRrhcqrC2d2TVC3npT6utXBPZfzWs.pub.tmp"
-          $DRY_RUN_CMD chmod 600 "$HOME/.ssh/SHA256_MPuSjKyQj19d0dDRrhcqrC2d2TVC3npT6utXBPZfzWs.pub.tmp"
-          $DRY_RUN_CMD mv "$HOME/.ssh/SHA256_MPuSjKyQj19d0dDRrhcqrC2d2TVC3npT6utXBPZfzWs.pub.tmp" "$HOME/.ssh/SHA256_MPuSjKyQj19d0dDRrhcqrC2d2TVC3npT6utXBPZfzWs.pub"
-        fi
-      
-        if [ -f "$HOME/.ssh/SHA256_NfbmzZUKXR4TU0krknzd227+DNd_1M+87SEcF7t_BaE.pub" ]; then
-          $DRY_RUN_CMD cp -L "$HOME/.ssh/SHA256_NfbmzZUKXR4TU0krknzd227+DNd_1M+87SEcF7t_BaE.pub" "$HOME/.ssh/SHA256_NfbmzZUKXR4TU0krknzd227+DNd_1M+87SEcF7t_BaE.pub.tmp"
-          $DRY_RUN_CMD chmod 600 "$HOME/.ssh/SHA256_NfbmzZUKXR4TU0krknzd227+DNd_1M+87SEcF7t_BaE.pub.tmp"
-          $DRY_RUN_CMD mv "$HOME/.ssh/SHA256_NfbmzZUKXR4TU0krknzd227+DNd_1M+87SEcF7t_BaE.pub.tmp" "$HOME/.ssh/SHA256_NfbmzZUKXR4TU0krknzd227+DNd_1M+87SEcF7t_BaE.pub"
-        fi
-      
-        # Conditional fingerprint file (current machine's public key)
-        if [ -f "$HOME/.ssh/${currentFingerprintFile}" ]; then
-          $DRY_RUN_CMD cp -L "$HOME/.ssh/${currentFingerprintFile}" "$HOME/.ssh/${currentFingerprintFile}.tmp"
-          $DRY_RUN_CMD chmod 600 "$HOME/.ssh/${currentFingerprintFile}.tmp"
-          $DRY_RUN_CMD mv "$HOME/.ssh/${currentFingerprintFile}.tmp" "$HOME/.ssh/${currentFingerprintFile}"
-        fi
-      '';
-    };
+      if [ -f "$HOME/.ssh/known_hosts_nix" ]; then
+        $DRY_RUN_CMD cp -L "$HOME/.ssh/known_hosts_nix" "$HOME/.ssh/known_hosts_nix.tmp"
+        $DRY_RUN_CMD chmod 644 "$HOME/.ssh/known_hosts_nix.tmp"
+        $DRY_RUN_CMD mv "$HOME/.ssh/known_hosts_nix.tmp" "$HOME/.ssh/known_hosts_nix"
+      fi
+    '';
+  };
 
 }
