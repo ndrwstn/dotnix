@@ -75,7 +75,7 @@ lib.mkMerge [
       portalPackage = null; # Use system-installed portal to avoid conflicts
       systemd.enable = true; # Enable systemd integration for proper graphical-session.target activation
       # Keep graphical-session.target aware of the compositor environment without
-      # importing SSH_AUTH_SOCK from GDM/GCR over the 1Password agent socket.
+      # importing SSH_AUTH_SOCK from GDM/GCR over the rbw agent socket.
       systemd.variables = [
         "DISPLAY"
         "WAYLAND_DISPLAY"

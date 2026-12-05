@@ -88,6 +88,7 @@ in
 
   # GUI-domain environment (PYTHONPATH + SSH_AUTH_SOCK) is provided via
   # nixdarwin.gui-environment LaunchAgent, bootstrapped into gui/<uid>/.
+  # SSH_AUTH_SOCK points at rbw's stable agent symlink, created by rbw.nix.
   # See the system.activationScripts entry in the system mkMerge below.
 
   # Apply the merged Homebrew config directly
@@ -121,7 +122,7 @@ in
                 <key>PYTHONPATH</key>
                 <string>${lib.concatStringsSep ":" (map (pkg: "${pkg}/${pkgs.python311.sitePackages}") pyspacePkgs)}</string>
                 <key>SSH_AUTH_SOCK</key>
-                <string>/Users/austin/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock</string>
+                <string>/Users/austin/.ssh/rbw-agent.sock</string>
             </dict>
             <key>RunAtLoad</key>
             <true/>

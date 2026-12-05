@@ -8,7 +8,6 @@
 , ...
 }:
 let
-  onePasswordSshAuthSock = "${config.home.homeDirectory}/.1password/agent.sock";
   windowManagers = osConfig._astn.machine.windowManagers or [
     "gnome"
     "hyprland"
@@ -22,24 +21,14 @@ lib.mkMerge [
     home.sessionVariables = {
       # Set default editor to nvim
       EDITOR = "nvim";
-      # 1Password CLI integration
-      OP_PLUGIN_ALIASES_SOURCED = "1";
     };
 
-    # Keep graphical user services pointed at the local 1Password agent.
-    # Interactive shells set SSH_AUTH_SOCK conditionally below so remote SSH
-    # logins preserve sshd's forwarded /tmp/ssh-*/agent.* socket.
+    # Keep graphical user services pointed at rbw's stable agent symlink.
+    # Interactive shells set SSH_AUTH_SOCK in rbw.nix and preserve sshd's
+    # forwarded socket when the shell is running over SSH.
     systemd.user.sessionVariables = {
-      SSH_AUTH_SOCK = onePasswordSshAuthSock;
+      SSH_AUTH_SOCK = "${config.home.homeDirectory}/.ssh/rbw-agent.sock";
     };
-
-    programs.zsh.initContent = lib.mkAfter ''
-      # Use the local 1Password SSH agent in local shells, but do not override
-      # sshd's forwarded SSH_AUTH_SOCK when this shell is running over SSH.
-      if [ -z "$SSH_CONNECTION" ]; then
-        export SSH_AUTH_SOCK="${onePasswordSshAuthSock}"
-      fi
-    '';
 
     # Cursor theme configuration (unified across Wayland/X11/GTK)
     home.pointerCursor = {
@@ -68,9 +57,6 @@ lib.mkMerge [
 
   # NixOS-only shell theming
   (import ./ohmyposh.nix { inherit config; })
-
-  # 1Password GUI/agent autostart for Austin's graphical sessions
-  (import ./1password.nix { inherit pkgs lib; })
 
   # Hyprland configuration
   (lib.mkIf (hasWindowManager "hyprland")

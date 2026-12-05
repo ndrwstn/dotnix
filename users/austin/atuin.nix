@@ -52,7 +52,7 @@ let
       "^ssh-keygen"
       "^openssl "
       "^vault "
-      "^op "
+      "^rbw "
       "^bw "
       # Authentication tokens
       ".*[Tt][Oo][Kk][Ee][Nn].*"
