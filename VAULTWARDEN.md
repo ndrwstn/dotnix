@@ -1,6 +1,6 @@
 # Vaultwarden migration — 1Password unwiring log
 
-**Status:** pre-unwire inventory. Nothing described here has been removed yet.
+**Status:** 1Password integrations are unwired; rbw is wired; pending rbw login/pre-flight and a switch.
 **Branch:** `feat/vaultwarden`
 **Date:** 2026-12-04 — revised after a repo-history audit
 **Scope:** Nix configuration only. Kubernetes, External Secrets, and 1Password Connect are untouched.
@@ -27,6 +27,30 @@ connect. This log maps each piece to what breaks and what replaces it.
   `vaults.json`, `items.json`, `ssh-keys.json`, `api-credentials.json`.
   They contain metadata only (title, ID, vault, category, timestamps).
 
+## Final implementation (2026-12-04)
+
+Scope is 1Password only. **Agenix is not being replaced or rewired**: no
+`secrets/` changes, no `age.secrets`, no file-key deployment. External projects
+are not modified; external `op` consumers are ignored, including `KOBO`.
+
+- **SSH agent/CLI replacement:** `rbw` 1.15.0 from the pinned nixpkgs, plus
+  `pinentry-tty` (terminal prompt for the full master password; no PIN,
+  biometric, keychain, or remembered unlock). Revisit `pinentry-gnome3` /
+  `pinentry_mac` / `pinentry-curses` later if the terminal prompt is awkward.
+- **Agent lifecycle:** no systemd/launchd auto-start. `rbw unlock` in a terminal
+  starts `rbw-agent`; `rbw lock` forces the master again. `lock_timeout` is 8h.
+- **Socket:** `~/.ssh/rbw-agent.sock` is a stable symlink to rbw's socket
+  (`$XDG_RUNTIME_DIR/rbw/ssh-agent-socket` on Linux,
+  `$(getconf DARWIN_USER_TEMP_DIR)/rbw-<uid>/ssh-agent-socket` on Darwin).
+  `IdentityAgent` uses the stable symlink only for local sessions, so `rex`
+  cannot override `ssh` via `SSH_AUTH_SOCK`.
+- **1Password:** GUI only. The CLI, NixOS module, overlay, macOS cask, shell
+  template, autostart, polkit, browser allowlist, Safari masApp, and the `^op`
+  filter are removed.
+- **Pre-flight:** `rbw list --field=type` must show the SSH key items. If the
+  `bw` import stored them as notes, stop and fix the import. Remove the
+  `- COMPROMISED` duplicates first.
+
 ## What uses `op://` vs. the agent
 
 - **`op://` appears only in the template** in `users/austin/1password.nix`:
@@ -49,6 +73,9 @@ connect. This log maps each piece to what breaks and what replaces it.
   what keeps the binary alive after the agent is gone.
 
 ## The agenix SSH keys are inventory, not wiring
+
+> **Not in scope.** Agenix is unchanged. This section is historical context
+> from the audit; no file-key rewire is planned or implemented.
 
 The `.age` files in `secrets/ssh/` do not feed SSH today. They were added as
 infrastructure and never connected:
@@ -76,7 +103,7 @@ Three supporting facts:
 - **The consumer pattern already exists in this repo.** `machines/_opencode/secrets.nix`
   (`704eb76`) wired a key straight to a path:
   `age.secrets.key-gitea = { file = …; path = "/home/austin/.ssh/id_gitea"; mode = "0600"; owner = "austin"; }`.
-  A rewire can reuse that shape rather than invent one.
+  This is historical context only; no rewire uses it.
 - **Payloads are current; the plaintext copies are not.** The `.age` payloads are
   current (confirmed 2026-12-04) and every running host is reachable from monaco
   today. The gitignored `secrets/ssh/*.json` files are stale working copies:
@@ -86,6 +113,9 @@ Three supporting facts:
   assume a mismatched `.json` means a stale `.age`.
 
 ## `op` consumers outside this repo
+
+> **Out of scope.** No external project is modified. Removing `op` may break
+> these `.envrc` files; that is accepted.
 
 The CLI is not only used by the shell template. Four `direnv` files call it, and
 they outlive any Nix change:
@@ -97,13 +127,8 @@ they outlive any Nix change:
 | `~/Temporary/…NVR/.envrc`         | `op item get twzx… --reveal`                            | unknown    | probably disposable       |
 | `~/Temporary/…BROWSERTEST/.envrc` | `op item get zma4… --reveal`                            | unknown    | probably disposable       |
 
-Consequence: **the `op` binary cannot be retired at the same time as the agent.**
-`KOBO` reads the Kubernetes vault, which this document already puts out of scope.
-Dropping `programs._1password` and `overlays/1password-cli.nix` independently is
-worse than keeping both, because the overlay is what makes the NixOS `op` reach
-the desktop app: removing it leaves a binary that exists but cannot
-authenticate. Keep the CLI (macOS cask, NixOS module, and overlay) as a plain
-client for the Kubernetes vault until `KOBO` leaves that vault.
+The `op` binary is removed from this repo. External consumers are not updated;
+any breakage is accepted and out of scope.
 
 ## Legend
 
@@ -206,29 +231,30 @@ API credential list.
 
 ## Loss log
 
-Statuses are `pending` until the unwire commit lands (`blocked` where external
-work gates removal); this is the pre-unwire map.
+> The Status column below reflects the pre-unwire audit. The final state is in
+> "Final implementation": 1P rows are removed, and the SSH/CLI rows are replaced
+> by rbw.
 
 | Capability                               | Wired at                                                                                                    | 1Password reference                          | What breaks                                                           | Symptom                                                                                          | Rewire                                                                    | Status            |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ----------------- |
-| SSH agent: key offering + signing        | `users/austin/ssh.nix` (`IdentityAgent`, `Match host * exec "test -z $SSH_CONNECTION"`)                     | 17 usable SSH key items above                | No agent to answer `publickey` challenges                             | `Permission denied (publickey)` on every host                                                    | Replacement pending: agent swap or agenix file keys (see Rewire order)    | pending           |
-| Fingerprint-based key selection          | `users/austin/ssh.nix` (`formatFingerprintFilename`, `SHA256_*.pub`, `sshFilePermissions`)                  | Host/service key items by fingerprint        | The `.pub` placeholders have nothing to match                         | SSH never offers the right key                                                                   | Keep with an agent that honors `IdentityFile`, or drop with file keys     | pending           |
+| SSH agent: key offering + signing        | `users/austin/ssh.nix` (`IdentityAgent`, `Match host * exec "test -z $SSH_CONNECTION"`)                     | 17 usable SSH key items above                | No agent to answer `publickey` challenges                             | `Permission denied (publickey)` on every host                                                    | rbw SSH agent                                                             | pending           |
+| Fingerprint-based key selection          | `users/austin/ssh.nix` (`formatFingerprintFilename`, `SHA256_*.pub`, `sshFilePermissions`)                  | Host/service key items by fingerprint        | The `.pub` placeholders have nothing to match                         | SSH never offers the right key                                                                   | Removed; rbw selects the key                                              | pending           |
 | Agent forwarding                         | `users/austin/ssh.nix` (`ForwardAgent = "yes"` per internal host)                                           | n/a                                          | No forwarded agent for hops                                           | Second-hop SSH fails unless the target has its own key                                           | Machine keys are already in every `authorized_keys`; no forwarding needed | pending           |
-| `SSH_AUTH_SOCK` exports                  | `users/austin/nixos/default.nix`, `users/austin/darwin/default.nix`, `systems/darwin/default.nix` (launchd) | n/a                                          | Socket unset                                                          | Same as SSH                                                                                      | Drop the 1P paths; rex's per-session agent remains                        | pending           |
-| `op` CLI                                 | `systems/nixos/1password.nix` (`programs._1password`), `overlays/1password-cli.nix`                         | n/a                                          | No `op` command                                                       | `command not found`; scripts using `op` stop                                                     | Keep as a Kubernetes-vault client until `KOBO` moves                      | blocked           |
-| `op` setgid wrapper                      | `overlays/1password-cli.nix` (C launcher re-exec through `/run/wrappers/bin/op`)                            | n/a                                          | Ad hoc `op` cannot reach the desktop app                              | `op` fails to authenticate                                                                       | Keep with the CLI; the overlay is what makes it authenticate              | blocked           |
-| `op inject` shell environment            | `users/austin/1password.nix` (`op signin`, `op inject`, tmux propagation)                                   | Bright Data, Exa.ai, Obsdian MCP items above | No env injection on shell start                                       | `BRIGHTDATA_API_TOKEN`, `EXA_API_KEY`, `OBSIDIAN_API_KEY` unset (they are already commented out) | Bitwarden/`bw` helper later, or drop                                      | pending           |
+| `SSH_AUTH_SOCK` exports                  | `users/austin/nixos/default.nix`, `users/austin/darwin/default.nix`, `systems/darwin/default.nix` (launchd) | n/a                                          | Socket unset                                                          | Same as SSH                                                                                      | rbw stable symlink; IdentityAgent local-only                              | pending           |
+| `op` CLI                                 | `systems/nixos/1password.nix` (`programs._1password`), `overlays/1password-cli.nix`                         | n/a                                          | No `op` command                                                       | `command not found`; scripts using `op` stop                                                     | Removed; external consumers ignored                                       | done              |
+| `op` setgid wrapper                      | `overlays/1password-cli.nix` (C launcher re-exec through `/run/wrappers/bin/op`)                            | n/a                                          | Ad hoc `op` cannot reach the desktop app                              | `op` fails to authenticate                                                                       | Removed with the CLI                                                      | done              |
+| `op inject` shell environment            | `users/austin/1password.nix` (`op signin`, `op inject`, tmux propagation)                                   | Bright Data, Exa.ai, Obsdian MCP items above | No env injection on shell start                                       | `BRIGHTDATA_API_TOKEN`, `EXA_API_KEY`, `OBSIDIAN_API_KEY` unset (they are already commented out) | rbw get (dormant) or drop                                                 | pending           |
 | `OP_SESSION_*` / tmux propagation        | `users/austin/1password.nix`                                                                                | n/a                                          | No cross-pane session reuse                                           | Irrelevant without `op`                                                                          | None                                                                      | pending           |
 | GUI autostart                            | `users/austin/nixos/1password.nix` (systemd user unit `_1password`)                                         | n/a                                          | The app no longer starts at login                                     | 1Password not running until launched                                                             | Launch manually for copy/paste                                            | keep GUI          |
 | Polkit / system auth                     | `systems/nixos/1password.nix` (`polkitPolicyOwners = [ "austin" ]`)                                         | n/a                                          | GUI falls back to account password                                    | Password prompt instead of system auth                                                           | None; Bitwarden later                                                     | pending           |
 | Browser integration allowlist            | `systems/nixos/1password.nix` (`/etc/1password/custom_allowed_browsers`)                                    | n/a                                          | Browser extension cannot connect                                      | "1Password is not connected"                                                                     | Bitwarden extension later                                                 | pending           |
 | `1Password for Safari` (macOS App Store) | `users/austin/darwin/homebrew.nix` (`masApps`)                                                              | n/a                                          | Safari extension remains installed; `masApps` does not uninstall apps | Extension stays and may try to connect                                                           | Manually remove the app/extension; Bitwarden Safari extension later       | pending (manual)  |
-| macOS CLI cask                           | `users/austin/darwin/homebrew.nix` (`1password-cli`)                                                        | n/a                                          | No `op` on macOS                                                      | `command not found`                                                                              | Keep the cask for the Kubernetes vault                                    | blocked           |
+| macOS CLI cask                           | `users/austin/darwin/homebrew.nix` (`1password-cli`)                                                        | n/a                                          | No `op` on macOS                                                      | `command not found`                                                                              | Removed; external consumers ignored                                       | done              |
 | `OP_PLUGIN_ALIASES_SOURCED`              | `users/austin/nixos/default.nix`                                                                            | n/a                                          | `op` plugin aliases gone                                              | Minor                                                                                            | None                                                                      | pending           |
 | `P` keybind                              | `users/austin/nixos/hyprland/default.nix`, `users/austin/nixos/i3/default.nix`                              | n/a                                          | Key no longer opens the vault                                         | Key does nothing                                                                                 | Keep pointing at the 1P GUI, or Bitwarden later                           | keep (decision)   |
-| Atuin history filter                     | `users/austin/atuin.nix` (`^op `)                                                                           | n/a                                          | Filter is obsolete                                                    | None                                                                                             | Replace with `^bw `                                                       | deferred          |
+| Atuin history filter                     | `users/austin/atuin.nix` (`^op `)                                                                           | n/a                                          | Filter is obsolete                                                    | None                                                                                             | Replaced with `^rbw `                                                     | deferred          |
 | GUI itself                               | `users/austin/darwin/homebrew.nix` cask; NixOS `_1password-gui` package                                     | n/a                                          | Nothing; this is the retained copy/paste path                         | n/a                                                                                              | Keep until Bitwarden is the daily driver                                  | keep              |
-| Service keys (gitea, GitHub, nixbuilder) | `secrets/ssh/key-*.age`, `features/remote-builder`                                                          | `gitea : …`, `github : …`, `nix-remote`      | Git push/auth fails                                                   | `Permission denied (publickey)` for gitea/GitHub                                                 | `key-*.age` exist but are unconsumed; declare `age.secrets`               | pending           |
+| Service keys (gitea, GitHub, nixbuilder) | `secrets/ssh/key-*.age`, `features/remote-builder`                                                          | `gitea : …`, `github : …`, `nix-remote`      | Git push/auth fails                                                   | `Permission denied (publickey)` for gitea/GitHub                                                 | rbw agent; agenix untouched                                               | pending           |
 | iOS/Windows device keys                  | `users/austin/ssh.nix` `devices` map                                                                        | `bradley`, `halsey`, `nimitz`, `mckinley`    | Device SSH fails                                                      | Device cannot authenticate                                                                       | New keys per device, public halves added to `devices`                     | pending / unknown |
 
 ## Background magic: what 1Password was doing implicitly
@@ -284,11 +310,14 @@ to forget when those keys are re-enabled.
 re-execs through `/run/wrappers/bin/op` to acquire the setgid group the NixOS
 module creates, using `OP_NIX_WRAPPER_REEXEC` to avoid a loop. This is the piece
 that makes `op` work with the desktop app on NixOS, so the module and the overlay
-have to be retired together — and neither is retired while `op` still serves the
-Kubernetes vault (Track 2).
+are retired together; external `op` consumers are out of scope.
 
 ## Not removed / out of scope
 
+- Agenix: `secrets/`, `age.secrets`, `systems/common/secrets.nix`, machine and
+  service keys are untouched and not part of this migration.
+- External projects, including `KOBO` and the `~/Temporary` `.envrc` files: not
+  modified. Removing `op` may break them; accepted.
 - 1Password account `ndrwstn.1password.com` (`abaustin@gmail.com`), all vault
   data, the iOS app, and the GUI on macOS/NixOS.
 - Kubernetes: `external-secrets`, the `onepassword` ClusterSecretStore, the
@@ -306,12 +335,12 @@ Kubernetes vault (Track 2).
    recipient with no corresponding secret. It does not need a client key: it is a
    build target, and the builder authenticates with `key-nixbuilder`.
 2. **`austin@stirner`, `gitea : mckean`, `monaco : mckean`** exist in 1Password
-   but not in the `machines`/`devices` maps in `ssh.nix`. Decide whether to keep
-   or retire them.
+   but not in the `machines`/`devices` maps in `ssh.nix`. rbw's agent offers
+   them; no `ssh.nix` entry is required.
 3. **`- COMPROMISED` duplicates** for gitea and GitHub must not be rewired.
 4. **`nix-remote`** is already the agenix `key-nixbuilder`; no action.
-5. **`nietzsche-monaco`** has no agenix secret; create one or use monaco's
-   machine key.
+5. **`nietzsche-monaco`** is in the vault; rbw's agent offers it. Agenix is
+   not involved.
 6. **iOS device keys** need new keys per device (Termius/Blink) or an export
    path; the 1Password copies are not usable without the app.
 7. **Human trial scope** is Private + McKean + Network (989 items), not just
@@ -324,50 +353,22 @@ Kubernetes vault (Track 2).
 10. **`svalbard` is a recipient without a machine.** `secrets/secrets.nix` lists
     it and `ssh/machine-svalbard.age` exists, but `machines/svalbard/` has no
     `configuration.nix`, so auto-discovery never selects it.
-11. **`op` outlives the agent.** Four `.envrc` files depend on it and two read
-    the Kubernetes vault (see `op` consumers outside this repo).
+11. **External `op` consumers are out of scope.** They are not modified; any
+    breakage from removing `op` here is accepted.
 
 ## Rewire order
 
-Two tracks. Track 1 removes 1Password's _integration_ and is self-contained.
-Track 2 retires the `op` binary and is blocked outside this repo.
-
-### Track 1 — remove the integration
-
-1. **Pick the SSH replacement.** Either
-   - _agent swap_: point `IdentityAgent`/`SSH_AUTH_SOCK` at Bitwarden's
-     `~/.bitwarden-ssh-agent.sock` and keep the `SHA256_*.pub` plumbing, which is
-     the documented workaround for its lack of per-request key selection.
-     Vaultwarden needs `EXPERIMENTAL_CLIENT_FEATURE_FLAGS=ssh-key-vault-item,ssh-agent`
-     and a running desktop app; or
-   - _file keys_: declare `age.secrets` for the machine and service keys with
-     `path` set to the target file and `mode = "0600"`, point `IdentityFile` at
-     the decrypted keys, then delete the fingerprint machinery.
-2. **Prove the replacement authenticates while the 1P agent still exists.**
-   `ssh -o IdentityAgent=none -i … host true`, `git ls-remote` for both remotes,
-   and one forwarded hop. Nothing is removed until this passes.
-3. **Remove in one commit:** `IdentityAgent`, the `Match host * exec` block, the
-   placeholder `.pub` files and `sshFilePermissions`, the three `SSH_AUTH_SOCK`
-   exports, `users/austin/1password.nix`, `OP_PLUGIN_ALIASES_SOURCED`, the NixOS
-   autostart unit, polkit owners, `custom_allowed_browsers`, the Safari `masApp`,
-   and the `^op ` atuin filter.
-4. **Keep** `programs._1password`, `overlays/1password-cli.nix`, and the macOS
-   `1password-cli` cask for Track 2.
-
-### Track 2 — retire `op` (blocked)
-
-Move `KOBO/.envrc` and its backup copy off the Kubernetes vault, then drop the
-NixOS module, the overlay, and the cask together. The two `Temporary/` projects
-either migrate or die with their directories.
-
-### Outside this branch
-
-- **Bitwarden clients.** `bitwarden-desktop` (NixOS), the `bitwarden` cask
-  (macOS `.dmg`, not the App Store build — the socket path differs),
-  `bitwarden-cli` (both), keybind, browser extension.
-- **Human import and trial.** Private first, then McKean/Network; passkeys via
-  iOS 26 CXP; keep 1Password available as the fallback.
-- **Cluster migration.** `bw serve` + ESO webhook, or another backend.
+1. **Pre-flight rbw.** `rbw login` and `rbw unlock` (full master, terminal), then
+   `rbw list --field=type`; confirm the SSH key items. Remove the
+   `- COMPROMISED` items first.
+2. **rbw is wired.** `users/austin/rbw.nix` adds `rbw`, `pinentry-tty`, the
+   config, the stable socket symlink, and the local-only `SSH_AUTH_SOCK`.
+   `ssh.nix` points `IdentityAgent` at it and drops the 1P plumbing.
+3. **1Password is unwired.** Agent, CLI, overlay, cask, shell template,
+   autostart, polkit, browser allowlist, Safari masApp, `OP_PLUGIN_ALIASES`,
+   and the Atuin filter are gone. The GUI remains.
+4. **No auto-start agent.** `rbw unlock` in a terminal; `rbw lock` when done.
+5. **Validation.** `nix flake check`.
 
 ## References
 
