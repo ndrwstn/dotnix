@@ -515,6 +515,7 @@
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nixvim": "nixvim",
         "rex": "rex",
+        "vaultconnect": "vaultconnect",
         "vicinae": "vicinae"
       }
     },
@@ -604,6 +605,27 @@
       "original": {
         "owner": "numtide",
         "repo": "treefmt-nix",
+        "type": "github"
+      }
+    },
+    "vaultconnect": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796501091,
+        "narHash": "sha256-6g+sa2+iB1lZBZXg9YZsw7eeGChYrDhhN7AvnyGydbk=",
+        "owner": "ndrwstn",
+        "repo": "vaultconnect",
+        "rev": "99f95d4427c6efd21f1791692f8c24592f4ac5ec",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ndrwstn",
+        "ref": "dev",
+        "repo": "vaultconnect",
         "type": "github"
       }
     },

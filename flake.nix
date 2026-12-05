@@ -52,6 +52,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # VaultConnect browser extension (forked Vaultwarden client)
+    vaultconnect = {
+      url = "github:ndrwstn/vaultconnect?ref=dev";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Vicinae launcher (Raycast-like for Linux)
     # Note: Not using 'follows' to ensure we use upstream's nixpkgs pin,
     # which aligns with their Cachix cache and avoids unnecessary rebuilds
@@ -74,6 +80,7 @@
     , impermanence
     , nixautopkgs
     , mcp-servers-nix
+    , vaultconnect
     , rex
     , vicinae
 
@@ -108,6 +115,7 @@
           in
           {
             home-manager.extraSpecialArgs = { inherit unstable autopkgs hunk mcppkgs; };
+            home-manager.sharedModules = [ vaultconnect.homeModules.default ];
           })
       ];
 
@@ -208,7 +216,7 @@
                   else usersDir + "/${user}";
               in
               import userProfile {
-                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported;
+                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported vaultconnect;
               };
           };
 
