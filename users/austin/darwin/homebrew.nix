@@ -25,7 +25,6 @@
     ];
     casks = [
       "1password"
-      "1password-cli"
       # "araxis-merge" # $$$
       "autodesk-fusion" # $$$
       "balenaetcher"
@@ -118,7 +117,6 @@
     ];
     masApps = {
       # NOTE - homebrew.masApps does not remove apps
-      "1Password for Safari" = 1569813296;
       "Across" = 6444851827;
       "AdBlock Plus" = 1432731683;
       "Amphetamine" = 937984704;
