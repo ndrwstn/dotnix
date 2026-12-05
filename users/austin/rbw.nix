@@ -36,13 +36,17 @@ in
     pkgs.pinentry-tty
   ];
 
-  # rbw uses the XDG config directory on Linux and
-  # ~/Library/Application Support on Darwin. force removes the file that
-  # `rbw config set` created manually before the Nix config existed.
+  # rbw hardcodes directories::ProjectDirs on macOS: config and data land in
+  # ~/Library/Application Support/rbw and XDG_CONFIG_HOME is ignored. That is
+  # insane for a CLI; rbw should honor XDG. Leaving it at rbw's default (no
+  # symlink) until it does. TODO: file an upstream issue for XDG support.
+  # `force` replaces the file that `rbw config set` created manually before
+  # the Nix config existed.
   xdg.configFile = lib.mkIf (!pkgs.stdenv.isDarwin) {
     "rbw/config.json".text = builtins.toJSON rbwConfig;
   };
 
+  # macOS: this is where rbw actually reads its config, unfortunately.
   home.file = lib.mkIf pkgs.stdenv.isDarwin {
     "Library/Application Support/rbw/config.json" = {
       text = builtins.toJSON rbwConfig;
