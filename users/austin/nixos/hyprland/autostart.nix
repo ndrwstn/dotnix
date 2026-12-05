@@ -24,8 +24,8 @@
     "${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${pkgs.cliphist}/bin/cliphist store"
     "${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${pkgs.cliphist}/bin/cliphist store"
 
-    # Note: 1Password starts via systemd user service (WantedBy=graphical-session.target)
-    # No manual start needed - systemd.enable = true in default.nix handles session target
+    # Note: 1Password is GUI-only now and is launched manually when needed.
+    # rbw's SSH agent starts on the first `rbw unlock` in a terminal.
 
   ];
 }

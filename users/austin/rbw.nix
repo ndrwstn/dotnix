@@ -1,0 +1,50 @@
+# users/austin/rbw.nix
+#
+# Bitwarden CLI + SSH agent, replacing 1Password's CLI and agent.
+# Agenix is not involved here and is intentionally left untouched.
+{ config, pkgs, lib, ... }:
+
+let
+  # rbw-agent's socket. Linux uses XDG_RUNTIME_DIR; Darwin uses the per-user
+  # temporary directory. The stable ~/.ssh/rbw-agent.sock symlink lets
+  # IdentityAgent point at one path on both platforms.
+  rbwSocket =
+    if pkgs.stdenv.isDarwin
+    then "$(getconf DARWIN_USER_TEMP_DIR)/rbw-$(id -u)/ssh-agent-socket"
+    else "\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/rbw/ssh-agent-socket";
+
+  stableSocket = "${config.home.homeDirectory}/.ssh/rbw-agent.sock";
+
+  # Full master password only: no PIN, no biometric, no remembered unlock.
+  # pinentry-tty is the terminal prompt. Revisit pinentry-gnome3 /
+  # pinentry_mac / pinentry-curses later if the terminal prompt is awkward.
+  pinentry = "${pkgs.pinentry-tty}/bin/pinentry-tty";
+in
+{
+  home.packages = [
+    pkgs.rbw
+    pkgs.pinentry-tty
+  ];
+
+  xdg.configFile."rbw/config.json".text = builtins.toJSON {
+    email = "austin@impetuo.us";
+    base_url = "https://vault.impetuo.us";
+    ui_url = "https://vault.impetuo.us";
+    lock_timeout = 28800;
+    sync_interval = 3600;
+    pinentry = pinentry;
+  };
+
+  programs.zsh.initContent = lib.mkAfter ''
+    # rbw: full master password, no PIN/biometric/remembered unlock.
+    # Point SSH at rbw's socket only in local shells; over SSH, keep sshd's
+    # forwarded SSH_AUTH_SOCK. `rbw unlock` starts the agent on demand.
+    if [ -z "$SSH_CONNECTION" ] && command -v rbw >/dev/null 2>&1; then
+      _rbw_sock="${rbwSocket}"
+      mkdir -p "$HOME/.ssh"
+      ln -sfn "$_rbw_sock" "${stableSocket}"
+      export SSH_AUTH_SOCK="${stableSocket}"
+      unset _rbw_sock
+    fi
+  '';
+}
