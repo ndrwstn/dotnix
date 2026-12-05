@@ -15,7 +15,6 @@ in
   imports = [
     ./broadcom.nix
     ./wifi.nix
-    ./1password.nix
     ./presets
   ];
 
@@ -121,13 +120,13 @@ in
     };
 
     # Disable GNOME Keyring entirely to prevent SSH agent conflicts
-    # This allows 1Password SSH agent to work without interference
+    # rbw owns SSH_AUTH_SOCK; no OS keyring is used for unlock.
     # Use mkForce to override the GNOME desktop manager's automatic enablement
     gnome.gnome-keyring.enable = lib.mkForce false;
 
     # Disable GCR's SSH agent socket as well; it otherwise runs
     # `systemctl --user set-environment SSH_AUTH_SOCK=%t/gcr/ssh` and
-    # overwrites the 1Password SSH agent socket in the user manager.
+    # overwrites the rbw SSH agent socket in the user manager.
     gnome.gcr-ssh-agent.enable = lib.mkForce false;
 
     # Syncthing is configured per-user via home-manager
@@ -182,10 +181,10 @@ in
   };
 
   # Disable GNOME's GCR SSH agent to prevent SSH_AUTH_SOCK override
-  # This allows 1Password SSH agent to work properly
+  # This lets rbw's SSH agent work properly
   environment.variables = {
     GSM_SKIP_SSH_AGENT_WORKAROUND = "1";
-    # Prevent Seahorse from setting SSH_ASKPASS and interfering with 1Password
+    # Prevent Seahorse from setting SSH_ASKPASS and interfering with rbw
     SSH_ASKPASS = lib.mkForce "";
   };
 
