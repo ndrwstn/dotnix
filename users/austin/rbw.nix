@@ -54,6 +54,16 @@ in
     };
   };
 
+  # Create the stable socket symlink at activation time so fresh shells and
+  # GUI sessions do not depend on a shell having been started first. The
+  # target may not exist until `rbw unlock`; a dangling symlink is fine.
+  home.activation.rbwSocketLink = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    _rbw_sock="${rbwSocket}"
+    $DRY_RUN_CMD mkdir -p "$HOME/.ssh"
+    $DRY_RUN_CMD ln -sfn "$_rbw_sock" "${stableSocket}"
+    unset _rbw_sock
+  '';
+
   programs.zsh.initContent = lib.mkAfter ''
     # rbw: full master password, no PIN/biometric/remembered unlock.
     # Point SSH at rbw's socket only in local shells; over SSH, keep sshd's
