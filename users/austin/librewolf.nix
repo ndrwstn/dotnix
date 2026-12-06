@@ -17,6 +17,24 @@
         "xpinstall.signatures.required" = false;
         "extensions.autoDisableScopes" = 0;
       };
+
+      # Local SearXNG instance; only reachable on the LAN or VPN.
+      # force is required because LibreWolf may replace the generated
+      # search.json.mozlz4 symlink.
+      search = {
+        force = true;
+        default = "searxng";
+        privateDefault = "searxng";
+        order = [ "searxng" "ddg" "wikipedia" ];
+        engines.searxng = {
+          name = "SearXNG";
+          urls = [{
+            template = "https://search.impetuo.us/search?q={searchTerms}";
+          }];
+          icon = "https://search.impetuo.us/static/themes/simple/img/favicon.png";
+          definedAliases = [ "@s" ];
+        };
+      };
     };
   };
 
