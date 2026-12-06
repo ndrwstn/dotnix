@@ -216,7 +216,7 @@
                   else usersDir + "/${user}";
               in
               import userProfile {
-                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported vaultconnect;
+                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported;
               };
           };
 
