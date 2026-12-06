@@ -11,7 +11,6 @@
 , hostName ? "unknown"
 , rex ? null
 , rexSupported ? false
-, vaultconnect
 , ...
 }:
 let
@@ -461,8 +460,9 @@ lib.mkMerge [
   # Import git configuration
   (import ./git.nix { inherit config pkgs lib; })
 
-  # Import VaultConnect for LibreWolf (enabled on Darwin only for now)
-  (import ./librewolf.nix { inherit config pkgs lib vaultconnect; })
+  # Import the LibreWolf profile (extensions are installed by the package
+  # policy from common/librewolf.nix on every system).
+  (import ./librewolf.nix { inherit lib; })
 
   # Import Darwin-specific flakes
   # NOTE: whisper-cpp is installed Darwin-only because Metal acceleration
