@@ -11,6 +11,15 @@
     };
   };
 
+  # Lazygit — treat both master and dev as primary branches so closed PR
+  # indicators are suppressed for them (and main is not treated as primary)
+  programs.lazygit = {
+    enable = true;
+    settings = {
+      git.mainBranches = [ "master" "dev" ];
+    };
+  };
+
   # Git configuration
   programs.git = {
     enable = true;
