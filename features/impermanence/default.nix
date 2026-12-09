@@ -46,6 +46,7 @@ in
           { directory = "/home/austin/.config/opencode"; }
           { directory = "/home/austin/.local/share/opencode"; }
           { directory = "/home/austin/.local/state/opencode"; }
+          { directory = "/home/austin/.local/state/rex"; }
           { directory = "/var/lib/opencode"; }
         ];
         files = [
@@ -68,6 +69,8 @@ in
           /var/lib/nixos
           /home/austin/.ssh
           /home/austin/.local/share/opencode
+          /home/austin/.local/state/opencode
+          /home/austin/.local/state/rex
           /home/austin/.config/opencode
           /var/lib/opencode
           /projects
