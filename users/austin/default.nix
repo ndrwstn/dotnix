@@ -240,7 +240,6 @@ lib.mkMerge [
       kubernetes-helm
       kubeval
       kustomize
-      lazygit
       lolcat
       lua-language-server
       marksman
