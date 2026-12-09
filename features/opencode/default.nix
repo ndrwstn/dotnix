@@ -1,16 +1,36 @@
 # Reusable OpenCode v2 server feature for NixOS guests.
 { config, lib, pkgs, opencode, ... }:
 
+let
+  cfg = config.features.opencode;
+  serviceUser = cfg.user;
+  serviceHome =
+    if serviceUser == "opencode" then "/var/lib/opencode" else "/home/${serviceUser}";
+  createOpenCodeUser = serviceUser == "opencode";
+in
 {
+  options.features.opencode.user = lib.mkOption {
+    type = lib.types.str;
+    default = "opencode";
+    description = ''
+      The account that runs `opencode serve` and owns its OpenCode state.
+
+      Leave this as `opencode` for a dedicated service account, or set it to
+      the interactive user (for example `austin`) when the OpenCode TUI and
+      the server should share one home and one session store.
+    '';
+  };
+
   config = lib.mkIf pkgs.stdenv.isLinux {
     users.groups.projects = { };
-    users.users.opencode = {
+    users.users.opencode = lib.mkIf createOpenCodeUser {
       description = "opencode server";
       isSystemUser = true;
       group = "projects";
       home = "/var/lib/opencode";
       createHome = true;
     };
+    users.users.${serviceUser}.extraGroups = [ "projects" ];
 
     environment.systemPackages = with pkgs; [
       opencode
@@ -20,6 +40,12 @@
       ripgrep
       sqlite
       tmux
+      # OpenCode v2 has no `attach` command. The TUI discovers the managed
+      # background service through ~/.local/state/opencode/service.json; this
+      # wrapper exists only to give the sandbox session a familiar name.
+      (writeShellScriptBin "opencode-sandbox" ''
+        exec ${opencode}/bin/opencode "$@"
+      '')
     ];
 
     # OpenCode is distributed as a dynamically linked runtime by nixautopkgs.
@@ -41,28 +67,29 @@
       ];
     };
 
-    networking.firewall.allowedTCPPorts = [ 4096 ];
-
+    # The server is loopback-only. Reach it from the Mac through a Rex session
+    # or an SSH tunnel; do not open 4096 on the sandbox's network.
     systemd.services.opencode-serve = {
       description = "OpenCode v2 HTTP server";
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       serviceConfig = {
-        User = "opencode";
+        User = serviceUser;
         Group = "projects";
         WorkingDirectory = "/projects";
         Environment = [
-          "HOME=/var/lib/opencode"
-          "XDG_CONFIG_HOME=/var/lib/opencode/.config"
-          "XDG_DATA_HOME=/var/lib/opencode/.local/share"
-          "XDG_STATE_HOME=/var/lib/opencode/.local/state"
+          "HOME=${serviceHome}"
+          "XDG_CONFIG_HOME=${serviceHome}/.config"
+          "XDG_DATA_HOME=${serviceHome}/.local/share"
+          "XDG_STATE_HOME=${serviceHome}/.local/state"
         ];
-        ExecStart = "${opencode}/bin/opencode serve --service --hostname 0.0.0.0 --port 4096";
+        ExecStart = "${opencode}/bin/opencode serve --service --hostname 127.0.0.1 --port 4096";
         Restart = "on-failure";
+        ReadWritePaths = [ "/projects" serviceHome ];
+      } // lib.optionalAttrs createOpenCodeUser {
         StateDirectory = "opencode";
         StateDirectoryMode = "0750";
-        ReadWritePaths = [ "/projects" "/var/lib/opencode" ];
       };
     };
 
@@ -70,11 +97,11 @@
       description = "Maintain opencode SQLite databases";
       serviceConfig = {
         Type = "oneshot";
-        User = "opencode";
+        User = serviceUser;
         Group = "projects";
         ExecStart = pkgs.writeShellScript "opencode-sqlite-maintenance" ''
           set -eu
-          ${pkgs.findutils}/bin/find /var/lib/opencode -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) \
+          ${pkgs.findutils}/bin/find ${serviceHome} -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) \
             -exec ${pkgs.sqlite}/bin/sqlite3 '{}' 'PRAGMA optimize;' \;
         '';
       };

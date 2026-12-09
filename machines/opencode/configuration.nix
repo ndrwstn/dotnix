@@ -191,7 +191,22 @@ in
   ];
 
   users.groups.projects = { };
-  users.users.austin.extraGroups = [ "projects" ];
+
+  # The sandbox is disposable, so the agent may have passwordless sudo. The
+  # VM boundary and the Proxmox template are the security controls, not
+  # in-VM least privilege.
+  security.sudo.wheelNeedsPassword = false;
+
+  # Do not carry Austin's normal password hash into the sandbox. SSH key
+  # authentication is independent of the hash; the Proxmox console gets a
+  # recovery shell through autologin.
+  users.users.austin.hashedPassword = mkForce null;
+  services.getty.autologinUser = "austin";
+
+  # Keep the Rex personal server alive while the agent is logged out; the
+  # interactive OpenCode TUI and the OpenCode server share Austin's state.
+  users.users.austin.linger = true;
+  features.opencode.user = "austin";
 
   services.openssh = {
     enable = true;
@@ -207,12 +222,12 @@ in
   # that user, without putting the password in the Nix configuration.
   environment.systemPackages = [
     (pkgs.writeShellScriptBin "opencode-pair" ''
-      exec ${pkgs.sudo}/bin/sudo -u opencode ${opencode}/bin/opencode pair "$@"
+      exec ${opencode}/bin/opencode pair "$@"
     '')
   ];
 
   # Keep the virtual profile desktop-free while providing a usable SSH shell.
-  home-manager.users.austin = mkForce {
+  home-manager.users.austin = mkForce ({ config, ... }: {
     home = {
       username = "austin";
       homeDirectory = "/home/austin";
@@ -232,7 +247,16 @@ in
         };
       };
     };
-  };
+
+    # Run the personal Rex server for this account. Linger is enabled in the
+    # system configuration above so it survives logout and VM boot.
+    services.rex.enable = true;
+
+    # Non-interactive SSH does not source the Home Manager profile, but Rex
+    # checks ~/.local/bin explicitly for its CLI.
+    home.file.".local/bin/rex".source =
+      "${config.programs.rex.package}/bin/rex";
+  });
 
   system.stateVersion = "26.05";
 }
