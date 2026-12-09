@@ -311,11 +311,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1796594614,
-        "narHash": "sha256-Rh3K4RTX+s7Dv5ku/YSS3gNwaMZbDxP5qaG0zWdV4So=",
+        "lastModified": 1796714143,
+        "narHash": "sha256-K5fewYcB6bXArbQcBzvE5k9CG/KUU07o76yIZ7zhIwg=",
         "owner": "ndrwstn",
         "repo": "nixautopkgs",
-        "rev": "9ccb08c617cad8fc84335e4a9d089931699a5d9a",
+        "rev": "8b137808863b519c083d6b7383a5544583341e4c",
         "type": "github"
       },
       "original": {
