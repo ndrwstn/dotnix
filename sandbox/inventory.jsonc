@@ -9,7 +9,25 @@
     "ip": "10.1.50.145",
     "dns": "epinephrine.impetuo.us",
     "trust_boundary": "default",
-    "projects": [],
+    "projects": [
+      {
+        "name": "nix",
+        "repo": "https://github.com/ndrwstn/dotnix.git",
+        "path": "/projects/nix",
+      },
+      {
+        "name": "opencode",
+        "repo": "git@gitea.impetuo.us:austin/opencode-config.git",
+        "path": "/projects/opencode",
+        "recursive": true,
+      },
+      {
+        "name": "impetuous",
+        "repo": "git@github.com:ndrwstn/khc-production.git",
+        "path": "/projects/impetuous",
+        "recursive": true,
+      },
+    ],
     "client_keys": ["monaco", "bradley", "halsey", "nimitz"],
     "opencode_password_ref": "default",
   },
