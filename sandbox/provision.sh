@@ -68,7 +68,7 @@ for key in $keys; do
 done
 
 ssh "${ssh_opts[@]}" "$target" '
-	if systemctl cat sandbox-projects.service >/dev/null 2>&1; then
+	if [ "$(systemctl show -p LoadState --value sandbox-projects.service 2>/dev/null)" = "loaded" ]; then
 		sudo systemctl restart sandbox-projects
 		systemctl is-active sandbox-projects
 	else
