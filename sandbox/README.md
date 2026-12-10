@@ -55,3 +55,30 @@ Rex for Linux is available.
 `opencode_password_ref` names the entry in the encrypted secrets file. The
 OpenCode HTTP server uses Basic Auth, not SSH keys. Keep the actual password in
 `sandbox/private/secrets.jsonc` and commit only `sandbox/secrets.age`.
+
+The password reference is not wired yet. Until it is, each clone keeps the
+managed OpenCode password in
+`/persist/home/austin/.local/state/opencode/service.json`, so it survives
+reboots of that clone but is not shared across clones.
+
+## OpenCode client setup
+
+OpenCode Desktop and the TUI do not support a flake-managed default remote
+server. This is a manual, non-flake setup step.
+
+Desktop: add a server at `http://<name>.impetuo.us:4096`, username `opencode`,
+with the clone's password. Use the HTTP server route rather than Add SSH
+server, which may install and start its own OpenCode CLI and service.
+
+TUI: connect explicitly:
+
+```bash
+opencode --server http://<name>.impetuo.us:4096
+```
+
+`opencode.json`'s `server` field is ignored in v2, and the `OPENCODE_HOST` /
+`OPENCODE_SERVER` environment variables do not redirect the v2 CLI. Only
+`--server` selects a remote server.
+
+Rex is separate: the flake declares `epinephrine` as a Rex host, and
+`rex -S epinephrine ...` controls the Rex server on the sandbox.
