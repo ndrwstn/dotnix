@@ -2,7 +2,7 @@
   // Single trust boundary for now. All current sandboxes share "default";
   // split into per-boundary VMs and secrets after the boundaries are defined.
   "epinephrine": {
-    "vmid": 401,
+    "vmid": 405,
     // The DHCP reservation must map this MAC to this address, and the
     // local-horizon DNS record must point the name at the same address.
     "mac": "BC:24:11:1C:FF:E8",
