@@ -331,12 +331,6 @@ in
         IdentityFile = [ "~/.ssh/austin-impetuo.pub" ];
         IdentitiesOnly = true;
       };
-      "opencode-sandbox*" = {
-        User = "austin";
-        IdentityAgent = "~/.ssh/rbw-agent.sock";
-        IdentityFile = [ "~/.ssh/austin-impetuo.pub" ];
-        IdentitiesOnly = true;
-      };
     } // {
       # Manual "*" block with only desired defaults (no multiplexing options)
       "*" = {
