@@ -42,11 +42,32 @@ in
       environment.persistence."/persist" = {
         directories = [
           { directory = "/var/lib/nixos"; }
-          { directory = "/home/austin/.ssh"; }
-          { directory = "/home/austin/.config/opencode"; }
-          { directory = "/home/austin/.local/share/opencode"; }
-          { directory = "/home/austin/.local/state/opencode"; }
-          { directory = "/home/austin/.local/state/rex"; }
+          {
+            directory = "/home/austin/.ssh";
+            user = "austin";
+            group = "users";
+            mode = "0700";
+          }
+          {
+            directory = "/home/austin/.config/opencode";
+            user = "austin";
+            group = "users";
+          }
+          {
+            directory = "/home/austin/.local/share/opencode";
+            user = "austin";
+            group = "users";
+          }
+          {
+            directory = "/home/austin/.local/state/opencode";
+            user = "austin";
+            group = "users";
+          }
+          {
+            directory = "/home/austin/.local/state/rex";
+            user = "austin";
+            group = "users";
+          }
           { directory = "/var/lib/opencode"; }
         ];
         files = [
@@ -59,6 +80,24 @@ in
           { file = "/etc/ssh/ssh_host_ecdsa_key.pub"; }
         ];
       };
+
+      # The persisted subdirectories are bind-mounted below /home/austin, but
+      # the parent directories live on the tmpfs root. Ensure they belong to
+      # the interactive user before Home Manager activation and the services
+      # that run as that user.
+      systemd.tmpfiles.rules = [
+        "d /home/austin 0700 austin users -"
+        "d /home/austin/.config 0755 austin users -"
+        "d /home/austin/.local 0755 austin users -"
+        "d /home/austin/.local/share 0755 austin users -"
+        "d /home/austin/.local/state 0755 austin users -"
+        "d /persist/home/austin 0700 austin users -"
+        "d /persist/home/austin/.config 0755 austin users -"
+        "d /persist/home/austin/.local 0755 austin users -"
+        "d /persist/home/austin/.local/share 0755 austin users -"
+        "d /persist/home/austin/.local/state 0755 austin users -"
+        "d /nix/var/nix/profiles/per-user/austin 0755 austin users -"
+      ];
 
       environment.etc."impermanence-policy.txt".text = ''
         This VM uses a tmpfs root filesystem and starts with a fresh root at boot.
