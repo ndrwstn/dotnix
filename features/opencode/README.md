@@ -56,8 +56,12 @@ qm set <vmid> --name opencode-<name>
 run as `austin`:
 
 - `opencode-serve` listens on `0.0.0.0:4096`; the NixOS firewall allows port
-  `4096` only on the sandbox VLAN interface (`eth0`).
-- `rex` listens on a Unix socket and is reached over SSH.
+  `4096` only from `10.0.0.0/8`.
+- `rex` listens on a Unix socket and is reached over SSH; SSH is also limited
+  to `10.0.0.0/8`.
+- The template authorizes the Monaco machine key and the iOS device keys
+  `bradley`, `halsey`, and `nimitz`. Add Linux client keys when Rex for Linux
+  is available.
 
 The OpenCode server's service-managed Basic Auth credentials live in Austin's
 OpenCode configuration. Print a pairing link/QR for the LAN address with:
@@ -75,7 +79,9 @@ opencode --server http://<vm-ip>:4096
 The service password is managed by OpenCode v2; the pairing link carries the
 authentication. If you want a fixed password for a clone, run
 `opencode service set password` as `austin`; the template itself does not bake
-in a shared password.
+in a shared password. The non-secret inventory records
+`opencode_password_ref`; actual passwords belong in
+`sandbox/private/secrets.jsonc` and `sandbox/secrets.age`.
 
 ## Connecting
 
@@ -109,19 +115,22 @@ opencode --server http://<vm-ip>:4096
 
 ## Remote access (LAN only)
 
-Rex does not have its own password. It authenticates through SSH, so the
-sandbox uses Austin's personal `austin@impetuo.us` key from cloud-init. On the
-Mac, `users/austin/ssh.nix` selects that key for the sandbox VLAN
-(`10.1.50.*`) through the rbw agent. Named hosts need either a matching DNS
-suffix/host block or the IP address; `opencode-sandbox` is only the template
-name and is not an SSH host pattern.
+Rex does not have its own password. It authenticates through SSH. The template
+authorizes the Monaco machine key and the iOS device keys; the Mac selects the
+Monaco key for `10.1.50.*` and for explicitly listed sandbox names in
+`users/austin/ssh.nix`. Add future sandbox names to `sandbox/inventory.jsonc`
+and the SSH host list. `opencode-sandbox` is only the template name and is not
+an SSH host pattern.
 
 The OpenCode server is a LAN service on `0.0.0.0:4096`; the NixOS firewall
-allows it only on the sandbox VLAN interface. OpenCode v2 manages its own Basic
-Auth password. `opencode-pair --url http://<vm-ip>:4096` prints a pairing
-link/QR for the LAN address, and direct clients use that link or
+allows it only from `10.0.0.0/8`. OpenCode v2 manages its own Basic Auth
+password. `opencode-pair --url http://<vm-ip>:4096` prints a pairing link/QR
+for the LAN address, and direct clients use that link or
 `opencode --server http://<vm-ip>:4096`. The TUI inside the sandbox discovers
 the local service automatically.
+
+There is one trust boundary, `default`, for now. Split into per-boundary VMs
+and secrets when the boundaries are defined.
 
 No Tailscale or OpenTunnel is required for this LAN-only setup.
 
