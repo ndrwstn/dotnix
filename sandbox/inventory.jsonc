@@ -12,20 +12,33 @@
     "projects": [
       {
         "name": "nix",
-        "repo": "https://github.com/ndrwstn/dotnix.git",
+        "repo": "git@github.com:ndrwstn/dotnix.git",
         "path": "/projects/nix",
+        "deploy_key": "epinephrine-github-nix",
       },
       {
         "name": "opencode",
         "repo": "git@gitea.impetuo.us:austin/opencode-config.git",
         "path": "/projects/opencode",
         "recursive": true,
+        "deploy_key": "epinephrine-gitea-opencode",
+        "submodule_keys": {
+          ".opencode/skills/model-review": "epinephrine-gitea-opencode-skill-model-review",
+          "extras/skills/day-recap": "epinephrine-gitea-opencode-skill-day-recap",
+          "extras/skills/ha-dashboard-lookup": "epinephrine-gitea-opencode-skill-ha-dashboard-lookup",
+          "extras/skills/ha-entity-lookup": "epinephrine-gitea-opencode-skill-ha-entity-lookup",
+          "skills/upgrade-k8s": "epinephrine-gitea-opencode-skill-upgrade-k8s",
+        },
       },
       {
         "name": "impetuous",
         "repo": "git@github.com:ndrwstn/khc-production.git",
         "path": "/projects/impetuous",
         "recursive": true,
+        "deploy_key": "epinephrine-github-impetuous",
+        "submodule_keys": {
+          ".opencode/skills/upgrade-k8s": "epinephrine-gitea-opencode-skill-upgrade-k8s",
+        },
       },
     ],
     "client_keys": ["monaco", "bradley", "halsey", "nimitz"],

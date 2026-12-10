@@ -28,16 +28,34 @@ into per-boundary VMs and per-boundary secrets when the boundaries are defined.
 It currently records the projects cloned into `epinephrine`; the flake does not
 yet consume it for first-boot provisioning.
 
-Current `epinephrine` projects:
+Current `epinephrine` projects and their deploy keys:
 
-- `nix` — `https://github.com/ndrwstn/dotnix.git`
-- `opencode` — `git@gitea.impetuo.us:austin/opencode-config.git`
-- `impetuous` — `git@github.com:ndrwstn/khc-production.git`
+| Project     | Repository                                        | Deploy key                     |
+| ----------- | ------------------------------------------------- | ------------------------------ |
+| `nix`       | `git@github.com:ndrwstn/dotnix.git`               | `epinephrine-github-nix`       |
+| `opencode`  | `git@gitea.impetuo.us:austin/opencode-config.git` | `epinephrine-gitea-opencode`   |
+| `impetuous` | `git@github.com:ndrwstn/khc-production.git`       | `epinephrine-github-impetuous` |
 
-The clone used the existing Gitea and GitHub keys, installed as
-`/home/austin/.ssh/id_gitea` and `/home/austin/.ssh/id_github`. These are not
-in the repository; the flake-managed secret/provisioning path is still to be
-implemented.
+Private repositories are cloned with read-write deploy keys named
+`<host>-<site>-<repo>` (for example `epinephrine-github-nix`). Each key is
+added only to the repository it serves and only installed on the sandbox hosts
+that need it. `sandbox/private/secrets.jsonc` holds the private keys locally;
+`sandbox/secrets.age` is the committed encrypted copy.
+
+Recursive submodules use their own deploy keys:
+
+- `opencode`:
+  - `.opencode/skills/model-review` → `epinephrine-gitea-opencode-skill-model-review`
+  - `extras/skills/day-recap` → `epinephrine-gitea-opencode-skill-day-recap`
+  - `extras/skills/ha-dashboard-lookup` → `epinephrine-gitea-opencode-skill-ha-dashboard-lookup`
+  - `extras/skills/ha-entity-lookup` → `epinephrine-gitea-opencode-skill-ha-entity-lookup`
+  - `skills/upgrade-k8s` → `epinephrine-gitea-opencode-skill-upgrade-k8s`
+- `impetuous`:
+  - `.opencode/skills/upgrade-k8s` → `epinephrine-gitea-opencode-skill-upgrade-k8s`
+
+On `epinephrine` the private keys live in `/home/austin/.ssh/` (persisted) and
+each repository selects its key with `git config core.sshCommand`. The flake
+does not provision these keys or the clones yet.
 
 ## DHCP and DNS
 
