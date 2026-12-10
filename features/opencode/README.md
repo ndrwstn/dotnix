@@ -55,16 +55,27 @@ qm set <vmid> --name opencode-<name>
 `ciuser` must be `austin`, which is the account allowed by sshd. Both services
 run as `austin`:
 
-- `opencode-serve` listens on `127.0.0.1:4096`. It is not exposed on the VM's
-  network.
+- `opencode-serve` listens on `0.0.0.0:4096`; the NixOS firewall allows port
+  `4096` only on the sandbox VLAN interface (`eth0`).
 - `rex` listens on a Unix socket and is reached over SSH.
 
 The OpenCode server's service-managed Basic Auth credentials live in Austin's
-OpenCode configuration. Print the pairing QR code with:
+OpenCode configuration. Print a pairing link/QR for the LAN address with:
 
 ```bash
-opencode-pair
+opencode-pair --url http://<vm-ip>:4096
 ```
+
+Direct clients on the LAN can then use:
+
+```bash
+opencode --server http://<vm-ip>:4096
+```
+
+The service password is managed by OpenCode v2; the pairing link carries the
+authentication. If you want a fixed password for a clone, run
+`opencode service set password` as `austin`; the template itself does not bake
+in a shared password.
 
 ## Connecting
 
@@ -89,33 +100,28 @@ in v2. To point a client at the server explicitly, use:
 opencode --server http://127.0.0.1:4096
 ```
 
-If you want to attach from the Mac directly instead, use the pairing flow or
-forward the loopback port over SSH/Rex's Forward Port action. Do not open
-`4096` on the VM's network.
+If you want to attach from the Mac directly instead, point it at the VM's LAN
+address and use the pairing flow:
+
+```bash
+opencode --server http://<vm-ip>:4096
+```
 
 ## Remote access (LAN only)
 
 Rex does not have its own password. It authenticates through SSH, so the
 sandbox uses Austin's personal `austin@impetuo.us` key from cloud-init. On the
-Mac, `users/austin/ssh.nix` selects that key for `10.1.50.*` and
-`opencode-sandbox*` hosts through the rbw agent. Apply the Home Manager change
-before expecting `rex -S ssh://austin@<sandbox>` to work without a temporary
-SSH config block.
+Mac, `users/austin/ssh.nix` selects that key for the sandbox VLAN
+(`10.1.50.*`) through the rbw agent. Named hosts need either a matching DNS
+suffix/host block or the IP address; `opencode-sandbox` is only the template
+name and is not an SSH host pattern.
 
-The OpenCode server stays on `127.0.0.1:4096`. The intended path is to open a
-Rex session on the sandbox and run `opencode-sandbox` there. For a direct client
-on the Mac, keep the server on loopback and forward the port over SSH or use
-Rex's Forward Port action:
-
-```bash
-ssh -L 4096:127.0.0.1:4096 austin@<sandbox>
-```
-
-OpenCode v2 manages its own Basic Auth password. `opencode-pair` prints the
-pairing link/QR code; the TUI inside the sandbox discovers the service
-automatically and does not need the password typed manually. Do not bind the
-server to `0.0.0.0` or open `4096` on the VLAN unless you deliberately want
-other LAN hosts to be able to execute code on the sandbox.
+The OpenCode server is a LAN service on `0.0.0.0:4096`; the NixOS firewall
+allows it only on the sandbox VLAN interface. OpenCode v2 manages its own Basic
+Auth password. `opencode-pair --url http://<vm-ip>:4096` prints a pairing
+link/QR for the LAN address, and direct clients use that link or
+`opencode --server http://<vm-ip>:4096`. The TUI inside the sandbox discovers
+the local service automatically.
 
 No Tailscale or OpenTunnel is required for this LAN-only setup.
 
