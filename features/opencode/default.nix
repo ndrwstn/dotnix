@@ -68,11 +68,9 @@ in
     };
 
     # The sandbox VLAN is the network boundary. OpenCode is a server, so bind
-    # it on the VM's network and expose 4096 only on eth0. The OpenCode v2
-    # service keeps its own Basic Auth password; use `opencode pair --url` to
-    # mint a link for the LAN address.
-    networking.firewall.interfaces.eth0.allowedTCPPorts = [ 4096 ];
-
+    # it on the VM's network. The machine config restricts 4096 to the private
+    # 10/8 space. The OpenCode v2 service keeps its own Basic Auth password;
+    # use `opencode pair --url` to mint a link for the LAN address.
     systemd.services.opencode-serve = {
       description = "OpenCode v2 HTTP server";
       wantedBy = [ "multi-user.target" ];

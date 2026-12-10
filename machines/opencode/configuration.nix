@@ -208,14 +208,35 @@ in
   users.users.austin.linger = true;
   features.opencode.user = "austin";
 
+  # Sandbox clients: Monaco and the iOS devices. Add Linux clients here when
+  # Rex for Linux is available.
+  users.users.austin.openssh.authorizedKeys.keys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEi5vWCZakanx3my3yk8XrGItqffYec/XKtLW+kbrlJ2 monaco"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHoANHywPMoqstT5RNJ/s1rd43C47Iw4gO6RRjLK7FLR bradley"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIm56by8poUWuitW20966Mjw+MiVowwtZQR39rbYASm1 halsey"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL5iqDoFpbUH1RmiCGLqfmXzjo1RBZePpZDXaF9bKF1Q nimitz"
+  ];
+
   services.openssh = {
     enable = true;
+    openFirewall = false;
     settings = {
       PasswordAuthentication = false;
       PermitRootLogin = "no";
       AllowUsers = [ "austin" ];
     };
   };
+
+  # The sandbox VLAN is the network boundary. Allow SSH and the OpenCode HTTP
+  # API only from the private 10/8 space; all other input is dropped. These
+  # rules run before the firewall's final reject rule.
+  networking.firewall.extraCommands = ''
+    # IPv4-only source rules; do not use ip46tables here, because the
+    # matching ip6tables command would reject the IPv4 source and abort the
+    # firewall script before the remaining rules are installed.
+    iptables -w -A nixos-fw -p tcp --dport 22 -s 10.0.0.0/8 -j nixos-fw-accept
+    iptables -w -A nixos-fw -p tcp --dport 4096 -s 10.0.0.0/8 -j nixos-fw-accept
+  '';
 
   # v2 managed-service mode persists its generated Basic Auth password in the
   # service user's OpenCode config. This helper prints the pairing QR code as
