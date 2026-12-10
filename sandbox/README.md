@@ -25,6 +25,19 @@ There is one trust boundary, `default`. All current sandboxes share it. Split
 into per-boundary VMs and per-boundary secrets when the boundaries are defined.
 
 `projects` is optional and may remain empty until project ownership is decided.
+It currently records the projects cloned into `epinephrine`; the flake does not
+yet consume it for first-boot provisioning.
+
+Current `epinephrine` projects:
+
+- `nix` — `https://github.com/ndrwstn/dotnix.git`
+- `opencode` — `git@gitea.impetuo.us:austin/opencode-config.git`
+- `impetuous` — `git@github.com:ndrwstn/khc-production.git`
+
+The clone used the existing Gitea and GitHub keys, installed as
+`/home/austin/.ssh/id_gitea` and `/home/austin/.ssh/id_github`. These are not
+in the repository; the flake-managed secret/provisioning path is still to be
+implemented.
 
 ## DHCP and DNS
 
