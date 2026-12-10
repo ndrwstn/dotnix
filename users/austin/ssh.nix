@@ -321,7 +321,23 @@ in
       "Match host * exec \"test -z $SSH_CONNECTION\"" = {
         IdentityAgent = "~/.ssh/rbw-agent.sock";
       };
-    } // generateMatchBlocks sshMatches // {
+    } // generateMatchBlocks sshMatches // lib.optionalAttrs pkgs.stdenv.isDarwin {
+      # OpenCode/Rex sandbox VMs live on the isolated VLAN. Use the personal
+      # key from rbw so the sandbox is reachable from the Mac without adding
+      # a machine-specific key to the repo.
+      "10.1.50.*" = {
+        User = "austin";
+        IdentityAgent = "~/.ssh/rbw-agent.sock";
+        IdentityFile = [ "~/.ssh/austin-impetuo.pub" ];
+        IdentitiesOnly = true;
+      };
+      "opencode-sandbox*" = {
+        User = "austin";
+        IdentityAgent = "~/.ssh/rbw-agent.sock";
+        IdentityFile = [ "~/.ssh/austin-impetuo.pub" ];
+        IdentitiesOnly = true;
+      };
+    } // {
       # Manual "*" block with only desired defaults (no multiplexing options)
       "*" = {
         ForwardAgent = false;
@@ -374,6 +390,13 @@ in
 
   home.file.".ssh/rbw/nietzsche.pub" = {
     text = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIETrnFlZK34DorsbbetCJoRtEHS3r7yAUI5EcSP1hX0y";
+    force = true;
+  };
+
+  # Public selector for the personal key used by sandbox hosts. The private
+  # key stays in rbw; this file only lets OpenSSH offer the right identity.
+  home.file.".ssh/austin-impetuo.pub" = lib.mkIf pkgs.stdenv.isDarwin {
+    text = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIq17FR5ZqbN7a1uVVwojvvES/f7mgagiixc6OcZicnG austin@impetuo.us";
     force = true;
   };
 
