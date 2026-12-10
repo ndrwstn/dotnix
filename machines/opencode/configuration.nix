@@ -279,5 +279,42 @@ in
       "${config.programs.rex.package}/bin/rex";
   });
 
+  # Project manifest. The repository URLs, paths, and key *names* are not
+  # secret and are baked into the image. The key material is delivered per host
+  # by sandbox/provision.sh; until it arrives the service skips each project.
+  sandbox.projects = {
+    enable = true;
+    items = [
+      {
+        name = "nix";
+        repo = "git@github.com:ndrwstn/dotnix.git";
+        path = "/projects/nix";
+        key = "github-nix";
+      }
+      {
+        name = "opencode";
+        repo = "git@gitea.impetuo.us:austin/opencode-config.git";
+        path = "/projects/opencode";
+        key = "gitea-opencode";
+        submoduleKeys = {
+          ".opencode/skills/model-review" = "gitea-opencode-skill-model-review";
+          "extras/skills/day-recap" = "gitea-opencode-skill-day-recap";
+          "extras/skills/ha-dashboard-lookup" = "gitea-opencode-skill-ha-dashboard-lookup";
+          "extras/skills/ha-entity-lookup" = "gitea-opencode-skill-ha-entity-lookup";
+          "skills/upgrade-k8s" = "gitea-opencode-skill-upgrade-k8s";
+        };
+      }
+      {
+        name = "impetuous";
+        repo = "git@github.com:ndrwstn/khc-production.git";
+        path = "/projects/impetuous";
+        key = "github-impetuous";
+        submoduleKeys = {
+          ".opencode/skills/upgrade-k8s" = "gitea-opencode-skill-upgrade-k8s";
+        };
+      }
+    ];
+  };
+
   system.stateVersion = "26.05";
 }
