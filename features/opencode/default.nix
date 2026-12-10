@@ -67,8 +67,12 @@ in
       ];
     };
 
-    # The server is loopback-only. Reach it from the Mac through a Rex session
-    # or an SSH tunnel; do not open 4096 on the sandbox's network.
+    # The sandbox VLAN is the network boundary. OpenCode is a server, so bind
+    # it on the VM's network and expose 4096 only on eth0. The OpenCode v2
+    # service keeps its own Basic Auth password; use `opencode pair --url` to
+    # mint a link for the LAN address.
+    networking.firewall.interfaces.eth0.allowedTCPPorts = [ 4096 ];
+
     systemd.services.opencode-serve = {
       description = "OpenCode v2 HTTP server";
       wantedBy = [ "multi-user.target" ];
@@ -84,7 +88,7 @@ in
           "XDG_DATA_HOME=${serviceHome}/.local/share"
           "XDG_STATE_HOME=${serviceHome}/.local/state"
         ];
-        ExecStart = "${opencode}/bin/opencode serve --service --hostname 127.0.0.1 --port 4096";
+        ExecStart = "${opencode}/bin/opencode serve --service --hostname 0.0.0.0 --port 4096";
         Restart = "on-failure";
         ReadWritePaths = [ "/projects" serviceHome ];
       } // lib.optionalAttrs createOpenCodeUser {
