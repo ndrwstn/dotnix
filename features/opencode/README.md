@@ -93,6 +93,32 @@ If you want to attach from the Mac directly instead, use the pairing flow or
 forward the loopback port over SSH/Rex's Forward Port action. Do not open
 `4096` on the VM's network.
 
+## Remote access (LAN only)
+
+Rex does not have its own password. It authenticates through SSH, so the
+sandbox uses Austin's personal `austin@impetuo.us` key from cloud-init. On the
+Mac, `users/austin/ssh.nix` selects that key for `10.1.50.*` and
+`opencode-sandbox*` hosts through the rbw agent. Apply the Home Manager change
+before expecting `rex -S ssh://austin@<sandbox>` to work without a temporary
+SSH config block.
+
+The OpenCode server stays on `127.0.0.1:4096`. The intended path is to open a
+Rex session on the sandbox and run `opencode-sandbox` there. For a direct client
+on the Mac, keep the server on loopback and forward the port over SSH or use
+Rex's Forward Port action:
+
+```bash
+ssh -L 4096:127.0.0.1:4096 austin@<sandbox>
+```
+
+OpenCode v2 manages its own Basic Auth password. `opencode-pair` prints the
+pairing link/QR code; the TUI inside the sandbox discovers the service
+automatically and does not need the password typed manually. Do not bind the
+server to `0.0.0.0` or open `4096` on the VLAN unless you deliberately want
+other LAN hosts to be able to execute code on the sandbox.
+
+No Tailscale or OpenTunnel is required for this LAN-only setup.
+
 ## Sudo and login
 
 `security.sudo.wheelNeedsPassword = false` gives `austin` passwordless sudo.
