@@ -1,0 +1,16 @@
+{
+  // Single trust boundary for now. All current sandboxes share "default";
+  // split into per-boundary VMs and secrets after the boundaries are defined.
+  "epinephrine": {
+    "vmid": 401,
+    // Current lease is 10.1.50.242; the reservation and DNS record should be
+    // corrected to the intended address below.
+    "mac": "BC:24:11:1C:FF:E8",
+    "ip": "10.1.50.145",
+    "dns": "epinephrine.impetuo.us",
+    "trust_boundary": "default",
+    "projects": [],
+    "client_keys": ["monaco", "bradley", "halsey", "nimitz"],
+    "opencode_password_ref": "default",
+  },
+}

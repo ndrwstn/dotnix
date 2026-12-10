@@ -70,6 +70,11 @@ tmp/
 
 # Unencrypted jsons used to make .age keys
 secrets/**/*.json
+
+# Sandbox plaintext secrets; commit only sandbox/secrets.age
+sandbox/private/
+sandbox/**/*.secret.jsonc
+
 _notes/
 
 # Template age identity keys — generated locally, never committed
