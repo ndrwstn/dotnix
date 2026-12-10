@@ -3,8 +3,8 @@
   // split into per-boundary VMs and secrets after the boundaries are defined.
   "epinephrine": {
     "vmid": 401,
-    // Current lease is 10.1.50.242; the reservation and DNS record should be
-    // corrected to the intended address below.
+    // The DHCP reservation must map this MAC to this address, and the
+    // local-horizon DNS record must point the name at the same address.
     "mac": "BC:24:11:1C:FF:E8",
     "ip": "10.1.50.145",
     "dns": "epinephrine.impetuo.us",
