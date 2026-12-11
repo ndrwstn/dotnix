@@ -39,4 +39,45 @@
       }
     ];
   };
+
+  aldosterone = {
+    projects = [
+      {
+        name = "uslegal";
+        repo = "git@gitea.impetuo.us:austin/uslegal.git";
+        path = "/projects/uslegal";
+        key = "gitea-uslegal";
+      }
+      {
+        name = "template-discovery-requests";
+        repo = "git@gitea.impetuo.us:uslegal/template-discovery-requests.git";
+        path = "/projects/templates/discovery-requests";
+        key = "gitea-template-discovery-requests";
+      }
+      {
+        name = "template-discovery-responses";
+        repo = "git@gitea.impetuo.us:uslegal/template-discovery-responses.git";
+        path = "/projects/templates/discovery-responses";
+        key = "gitea-template-discovery-responses";
+      }
+      {
+        name = "template-letter";
+        repo = "git@gitea.impetuo.us:uslegal/template-letter.git";
+        path = "/projects/templates/letter";
+        key = "gitea-template-letter";
+      }
+      {
+        name = "template-motion";
+        repo = "git@gitea.impetuo.us:uslegal/template-motion.git";
+        path = "/projects/templates/motion";
+        key = "gitea-template-motion";
+      }
+      {
+        name = "template-praecipe";
+        repo = "git@gitea.impetuo.us:uslegal/template-praecipe.git";
+        path = "/projects/templates/praecipe";
+        key = "gitea-template-praecipe";
+      }
+    ];
+  };
 }
