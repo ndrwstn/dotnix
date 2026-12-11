@@ -29,6 +29,7 @@ let
         echo "git-ssh: cannot parse repository path from '$last'" >&2
         exit 1
       fi
+      path="${path%.git}"
       map=${lib.escapeShellArg sshMapFile}
       if [ ! -r "$map" ]; then
         echo "git-ssh: missing $map" >&2
