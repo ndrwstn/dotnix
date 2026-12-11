@@ -254,6 +254,10 @@ in
     };
   };
 
+  # The sandbox has no durable system logs, and logrotate's config check fails
+  # on the store-owned config, which marks every switch failed.
+  services.logrotate.enable = false;
+
   # The sandbox VLAN is the network boundary. Allow SSH and the OpenCode HTTP
   # API only from the private 10/8 space; all other input is dropped. These
   # rules run before the firewall's final reject rule.
