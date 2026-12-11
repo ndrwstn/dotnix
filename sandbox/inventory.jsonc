@@ -35,7 +35,7 @@
   "aldosterone": {
     "vmid": 401,
     "mac": "BC:24:11:1C:FF:E9",
-    "ip": "10.1.50.146",
+    "ip": "10.1.50.141",
     "dns": "aldosterone.impetuo.us",
     "trust_boundary": "default",
     "projects": [
