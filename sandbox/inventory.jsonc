@@ -58,6 +58,12 @@
         "deploy_key": "aldosterone-gitea-uslegal",
       },
       {
+        "name": "uslegal-opencode",
+        "repo": "git@gitea.impetuo.us:uslegal/opencode-config.git",
+        "path": "/projects/uslegal-opencode",
+        "deploy_key": "aldosterone-gitea-uslegal-opencode-config",
+      },
+      {
         "name": "template-discovery-requests",
         "repo": "git@gitea.impetuo.us:uslegal/template-discovery-requests.git",
         "path": "/projects/templates/discovery-requests",

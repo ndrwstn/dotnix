@@ -40,6 +40,12 @@ in
       ripgrep
       sqlite
       tmux
+      gh
+      tea
+      unzip
+      zip
+      p7zip
+      bzip2
       # OpenCode v2 has no `attach` command. The TUI discovers the managed
       # background service through ~/.local/state/opencode/service.json; this
       # wrapper exists only to give the sandbox session a familiar name.

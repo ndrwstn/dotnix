@@ -49,6 +49,12 @@
         key = "gitea-uslegal";
       }
       {
+        name = "uslegal-opencode";
+        repo = "git@gitea.impetuo.us:uslegal/opencode-config.git";
+        path = "/projects/uslegal-opencode";
+        key = "gitea-uslegal-opencode-config";
+      }
+      {
         name = "template-discovery-requests";
         repo = "git@gitea.impetuo.us:uslegal/template-discovery-requests.git";
         path = "/projects/templates/discovery-requests";
