@@ -1,6 +1,9 @@
 {
   // Single trust boundary for now. All current sandboxes share "default";
   // split into per-boundary VMs and secrets after the boundaries are defined.
+  //
+  // Deploy keys are not recorded here. sandbox/secrets.age is the authority
+  // for repo -> key; sandbox/hosts.nix is the authority for what to clone.
   "epinephrine": {
     "vmid": 405,
     // The DHCP reservation must map this MAC to this address, and the
@@ -14,31 +17,16 @@
         "name": "nix",
         "repo": "git@github.com:ndrwstn/dotnix.git",
         "path": "/projects/nix",
-        "deploy_key": "epinephrine-github-nix",
       },
       {
         "name": "opencode",
         "repo": "git@gitea.impetuo.us:austin/opencode-config.git",
         "path": "/projects/opencode",
-        "recursive": true,
-        "deploy_key": "epinephrine-gitea-opencode",
-        "submodule_keys": {
-          ".opencode/skills/model-review": "epinephrine-gitea-opencode-skill-model-review",
-          "extras/skills/day-recap": "epinephrine-gitea-opencode-skill-day-recap",
-          "extras/skills/ha-dashboard-lookup": "epinephrine-gitea-opencode-skill-ha-dashboard-lookup",
-          "extras/skills/ha-entity-lookup": "epinephrine-gitea-opencode-skill-ha-entity-lookup",
-          "skills/upgrade-k8s": "epinephrine-gitea-opencode-skill-upgrade-k8s",
-        },
       },
       {
         "name": "impetuous",
         "repo": "git@github.com:ndrwstn/khc-production.git",
         "path": "/projects/impetuous",
-        "recursive": true,
-        "deploy_key": "epinephrine-github-impetuous",
-        "submodule_keys": {
-          ".opencode/skills/upgrade-k8s": "epinephrine-gitea-opencode-skill-upgrade-k8s",
-        },
       },
     ],
     "client_keys": ["monaco", "bradley", "halsey", "nimitz"],
@@ -55,43 +43,36 @@
         "name": "uslegal",
         "repo": "git@gitea.impetuo.us:austin/uslegal.git",
         "path": "/projects/uslegal",
-        "deploy_key": "aldosterone-gitea-uslegal",
       },
       {
         "name": "uslegal-opencode",
         "repo": "git@gitea.impetuo.us:uslegal/opencode-config.git",
         "path": "/projects/uslegal-opencode",
-        "deploy_key": "aldosterone-gitea-uslegal-opencode-config",
       },
       {
         "name": "template-discovery-requests",
         "repo": "git@gitea.impetuo.us:uslegal/template-discovery-requests.git",
         "path": "/projects/templates/discovery-requests",
-        "deploy_key": "aldosterone-gitea-template-discovery-requests",
       },
       {
         "name": "template-discovery-responses",
         "repo": "git@gitea.impetuo.us:uslegal/template-discovery-responses.git",
         "path": "/projects/templates/discovery-responses",
-        "deploy_key": "aldosterone-gitea-template-discovery-responses",
       },
       {
         "name": "template-letter",
         "repo": "git@gitea.impetuo.us:uslegal/template-letter.git",
         "path": "/projects/templates/letter",
-        "deploy_key": "aldosterone-gitea-template-letter",
       },
       {
         "name": "template-motion",
         "repo": "git@gitea.impetuo.us:uslegal/template-motion.git",
         "path": "/projects/templates/motion",
-        "deploy_key": "aldosterone-gitea-template-motion",
       },
       {
         "name": "template-praecipe",
         "repo": "git@gitea.impetuo.us:uslegal/template-praecipe.git",
         "path": "/projects/templates/praecipe",
-        "deploy_key": "aldosterone-gitea-template-praecipe",
       },
     ],
     "client_keys": ["monaco", "bradley", "halsey", "nimitz"],

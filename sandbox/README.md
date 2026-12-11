@@ -25,8 +25,9 @@ There is one trust boundary, `default`. All current sandboxes share it. Split
 into per-boundary VMs and per-boundary secrets when the boundaries are defined.
 
 `projects` is the human-readable record. The provisioning source of truth is
-`sandbox/hosts.nix`, which maps the CloudInit hostname to its projects; the
-image bakes it in.
+`sandbox/hosts.nix`, which maps the CloudInit hostname to what to clone
+(name/repo/path/branches); the image bakes it in. Deploy-key names are not in
+either file: `sandbox/secrets.age` is the authority for repo -> key.
 
 Current `epinephrine` projects and their deploy keys:
 
@@ -69,8 +70,10 @@ and builds the image. The image contains the hostname -> projects registry from
 CloudInit sets the hostname from the Proxmox VM name. On first boot
 `sandbox-projects` reads `/proc/sys/kernel/hostname`, decrypts the secret, and
 installs only that host's keys under `/home/austin/.ssh` (generic names). It
-then creates each project as a bare repo plus one worktree per default branch
-that exists upstream. There is no controller step.
+also writes `/run/sandbox/git-ssh-map` (repo -> key) for the `git-ssh`
+wrapper, then creates each project as a bare repo plus one worktree per default
+branch that exists upstream, running `git submodule update --init --recursive`
+for each. There is no controller step.
 
 ## Project layout and worktrees
 
@@ -81,9 +84,10 @@ that exists upstream. There is no controller step.
   dev/               # worktree for dev (if upstream has it)
 ```
 
-Key selection is automatic: the user's global `core.sshCommand` points at an
-internal `git-ssh` dispatcher that picks the right deploy key from the
-repository path, so it works for parent repos and submodules in every worktree.
+Key selection is automatic: the user's global `core.sshCommand` and each bare
+repo point at the internal `git-ssh` dispatcher. It resolves the key from
+`/run/sandbox/git-ssh-map`, which is generated from the decrypted secret, so
+parent repos and submodules can live on any host or organization.
 
 Create and remove worktrees with plain git:
 
@@ -111,6 +115,22 @@ existing working tree, so a reboot cannot destroy agent changes.
 The template identity is shared by every clone of the template, so a root
 sandbox can decrypt all hosts' entries. Use per-host templates if you need
 strict cryptographic isolation.
+
+## OpenCode config
+
+The normal OpenCode config is not a `/projects` project by default. On a host
+without an editable checkout, `opencode-config` clones it into
+`~/.config/opencode/repo` (read-only key) and links `opencode.json`,
+`AGENTS.md`, `cli.json`, `agents/`, `skills/`, and `themes/` at the config
+root. Update it with:
+
+```bash
+git -C ~/.config/opencode/repo pull
+```
+
+If `/projects/opencode/master` exists (an editable `opencode` project entry in
+`sandbox/hosts.nix`), the links point at that worktree instead, and that host's
+key can be read-write.
 
 ## DHCP and DNS
 
