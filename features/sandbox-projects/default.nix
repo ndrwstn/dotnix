@@ -5,75 +5,43 @@
 # branch (<path>/master, <path>/dev, ...) that exists upstream. Agents create
 # additional worktrees with plain `git worktree add`.
 #
-# Git stores submodule git dirs per worktree, and a new worktree clones them
-# before any per-submodule config exists. To keep that automatic, the bare repo
-# uses one internal ssh wrapper as core.sshCommand; it selects the deploy key
-# from the repository path for both parent repos and submodules.
+# The encrypted secret is the repo -> deploy-key authority. At boot the service
+# writes /run/sandbox/git-ssh-map from the host's secret, and the git-ssh
+# wrapper selects the key for any parent repo or submodule (on any host) from
+# that map. Submodule paths come from each repository's .gitmodules.
 { config, lib, pkgs, ... }:
 
 let
   cfg = config.sandbox.provision;
 
-  keyPath = key: "${cfg.keyDir}/${key}";
+  # Runtime map written by the service: "owner/repo keyfile" per line.
+  sshMapFile = "/run/sandbox/git-ssh-map";
 
-  sshCommand = key:
-    "ssh -i ${keyPath key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new";
-
-  gitSsh = key: "GIT_SSH_COMMAND=${lib.escapeShellArg (sshCommand key)}";
-
-  # "git@host:owner/repo.git" -> "owner/repo.git"
-  repoPath = repo: lib.last (lib.splitString ":" repo);
-
-  # The opencode skill submodules follow this repo/key naming convention.
-  submoduleRepoFromKey = key:
-    if lib.hasPrefix "gitea-opencode-skill-" key then
-      "austin/opencode-skill-${lib.removePrefix "gitea-opencode-skill-" key}.git"
-    else
-      null;
-
-  allProjects = lib.concatMap (host: host.projects) (lib.attrValues cfg.hosts);
-  parentMap = lib.listToAttrs (map (p: { name = repoPath p.repo; value = p.key; }) allProjects);
-  submoduleKeys = lib.unique (lib.concatMap (p: lib.attrValues p.submoduleKeys) allProjects);
-  submoduleMap = lib.listToAttrs (lib.concatMap
-    (key:
-      let repo = submoduleRepoFromKey key;
-      in lib.optional (repo != null) { name = repo; value = key; })
-    submoduleKeys);
-  repoMap = parentMap // submoduleMap;
-
-  repoCases = lib.concatStringsSep "\n" (lib.mapAttrsToList
-    (repo: key: ''
-      ${repo})
-        key=${lib.escapeShellArg key}
-        ;;
-    '')
-    repoMap);
-
-  # One ssh entrypoint for every worktree/submodule. Git passes the remote
-  # command (git-upload-pack 'owner/repo.git') as the final argument.
   gitSshWrapper = pkgs.writeShellApplication {
     name = "git-ssh";
-    runtimeInputs = [ pkgs.openssh pkgs.coreutils ];
+    runtimeInputs = [ pkgs.openssh pkgs.coreutils pkgs.gnused pkgs.gawk ];
     text = ''
       set -euo pipefail
       last=""
       for arg in "$@"; do last="$arg"; done
       path=$(printf '%s' "$last" | sed -e "s/^[^']*'//" -e "s/'.*$//")
-      case "$path" in
-        ${repoCases}
-        *)
-          echo "git-ssh: no deploy key for '$path'" >&2
-          exit 1
-          ;;
-      esac
+      if [ -z "$path" ] || [ "$path" = "$last" ]; then
+        echo "git-ssh: cannot parse repository path from '$last'" >&2
+        exit 1
+      fi
+      map=${lib.escapeShellArg sshMapFile}
+      if [ ! -r "$map" ]; then
+        echo "git-ssh: missing $map" >&2
+        exit 1
+      fi
+      key=$(awk -v p="$path" '$1 == p || $1 == p".git" { print $2; exit }' "$map")
+      if [ -z "$key" ]; then
+        echo "git-ssh: no deploy key for '$path'" >&2
+        exit 1
+      fi
       exec ssh -i "$HOME/.ssh/$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$@"
     '';
   };
-
-  submoduleLine = project: ''
-    git -C "$wt" submodule update --init --recursive \
-      || echo "sandbox-projects: submodule update failed for ${project.name}" >&2
-  '';
 
   branchLines = project: branch: ''
     wt="$project_root/${branch}"
@@ -89,11 +57,10 @@ let
       fi
     fi
 
-    ${lib.optionalString (project.submoduleKeys != { }) ''
-      if [ -e "$wt/.git" ]; then
-        ${submoduleLine project}
-      fi
-    ''}
+    if [ -e "$wt/.git" ]; then
+      git -C "$wt" submodule update --init --recursive \
+        || echo "sandbox-projects: submodule update failed for ${project.name}:${branch}" >&2
+    fi
   '';
 
   projectLines = project: ''
@@ -133,11 +100,18 @@ let
       echo "sandbox-projects: no identity at $identity; skipping key install" >&2
     fi
 
+    map=${lib.escapeShellArg sshMapFile}
+    : > "$map"
+
     if [ -n "$secret" ] && [ -r "$secret" ]; then
       for name in $(jq -r --arg host "$host" '.[$host] // {} | keys[]' "$secret"); do
         generic="''${name#"$host"-}"
         jq -r --arg host "$host" --arg key "$name" '.[$host][$key].private_key' "$secret" > "$keydir/$generic"
         chmod 600 "$keydir/$generic"
+        repo=$(jq -r --arg host "$host" --arg key "$name" '.[$host][$key].repo // empty' "$secret")
+        if [ -n "$repo" ]; then
+          printf '%s %s\n' "$repo" "$generic" >> "$map"
+        fi
       done
     fi
   '';
@@ -147,19 +121,10 @@ let
       name = lib.mkOption { type = lib.types.str; };
       repo = lib.mkOption { type = lib.types.str; };
       path = lib.mkOption { type = lib.types.str; };
-      key = lib.mkOption {
-        type = lib.types.str;
-        description = "Generic deploy-key file name under keyDir.";
-      };
       branches = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [ "master" "dev" ];
         description = "Default worktrees to create when the branch exists upstream.";
-      };
-      submoduleKeys = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
-        default = { };
-        description = "Map of submodule path to generic deploy-key file name.";
       };
     };
   };
@@ -224,6 +189,8 @@ in
         User = cfg.user;
         Group = cfg.group;
         WorkingDirectory = "/projects";
+        RuntimeDirectory = "sandbox";
+        RuntimeDirectoryMode = "0755";
       };
       script = ''
         set -eu
@@ -232,9 +199,6 @@ in
         host=$(cat ${lib.escapeShellArg cfg.hostnameFile})
         host=$(printf '%s' "$host" | cut -d. -f1)
         mkdir -p "$keydir"
-
-        # Global key selection is configured in the Home Manager git settings
-        # (core.sshCommand -> /run/current-system/sw/bin/git-ssh).
 
         ${keyInstall}
 
@@ -247,7 +211,8 @@ in
       '';
     };
 
-    # Stable path for core.sshCommand in the Home Manager git settings.
+    # Stable path for core.sshCommand in the Home Manager git settings and for
+    # the OpenCode config clone.
     environment.systemPackages = [ gitSshWrapper ];
   };
 }

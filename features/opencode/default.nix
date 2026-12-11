@@ -9,16 +9,30 @@ let
   createOpenCodeUser = serviceUser == "opencode";
 in
 {
-  options.features.opencode.user = lib.mkOption {
-    type = lib.types.str;
-    default = "opencode";
-    description = ''
-      The account that runs `opencode serve` and owns its OpenCode state.
+  options.features.opencode = {
+    user = lib.mkOption {
+      type = lib.types.str;
+      default = "opencode";
+      description = ''
+        The account that runs `opencode serve` and owns its OpenCode state.
 
-      Leave this as `opencode` for a dedicated service account, or set it to
-      the interactive user (for example `austin`) when the OpenCode TUI and
-      the server should share one home and one session store.
-    '';
+        Leave this as `opencode` for a dedicated service account, or set it to
+        the interactive user (for example `austin`) when the OpenCode TUI and
+        the server should share one home and one session store.
+      '';
+    };
+
+    configRepo = lib.mkOption {
+      type = lib.types.str;
+      default = "git@gitea.impetuo.us:austin/opencode-config.git";
+      description = "Normal OpenCode config repository for ~/.config/opencode.";
+    };
+
+    configBranch = lib.mkOption {
+      type = lib.types.str;
+      default = "master";
+      description = "Branch cloned when no editable /projects/opencode worktree exists.";
+    };
   };
 
   config = lib.mkIf pkgs.stdenv.isLinux {
@@ -77,11 +91,61 @@ in
     # it on the VM's network. The machine config restricts 4096 to the private
     # 10/8 space. The OpenCode v2 service keeps its own Basic Auth password;
     # use `opencode pair --url` to mint a link for the LAN address.
+    # Deploy the normal OpenCode config into the user's XDG config. If the
+    # repo is a normal editable project on this host, point at that worktree;
+    # otherwise keep a pull-only clone under ~/.config/opencode/repo.
+    systemd.services.opencode-config = {
+      description = "Deploy the OpenCode config into the user XDG config";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "network-online.target" "sandbox-projects.service" ];
+      wants = [ "network-online.target" "sandbox-projects.service" ];
+      path = [ pkgs.git pkgs.openssh pkgs.coreutils ];
+      environment = {
+        GIT_SSH_COMMAND = "/run/current-system/sw/bin/git-ssh";
+        GIT_TERMINAL_PROMPT = "0";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        User = serviceUser;
+        Group = "projects";
+      };
+      script = ''
+        set -eu
+        dest="${serviceHome}/.config/opencode"
+        project=/projects/opencode/master
+        if [ -d "$project" ]; then
+          src="$project"
+        else
+          src="$dest/repo"
+          if [ ! -d "$src/.git" ]; then
+            mkdir -p "$dest"
+            git clone --recurse-submodules --branch ${lib.escapeShellArg cfg.configBranch} \
+              ${lib.escapeShellArg cfg.configRepo} "$src"
+          fi
+        fi
+        if [ ! -d "$src" ]; then
+          echo "opencode-config: no config source at $src" >&2
+          exit 1
+        fi
+        mkdir -p "$dest"
+        for name in opencode.json AGENTS.md cli.json agents skills themes; do
+          rm -rf "$dest/$name"
+        done
+        ln -s "$src/config.json" "$dest/opencode.json"
+        ln -s "$src/instructions.md" "$dest/AGENTS.md"
+        ln -s "$src/cli.json" "$dest/cli.json"
+        ln -s "$src/agents" "$dest/agents"
+        ln -s "$src/skills" "$dest/skills"
+        ln -s "$src/themes" "$dest/themes"
+      '';
+    };
+
     systemd.services.opencode-serve = {
       description = "OpenCode v2 HTTP server";
       wantedBy = [ "multi-user.target" ];
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
+      after = [ "network-online.target" "opencode-config.service" ];
+      wants = [ "network-online.target" "opencode-config.service" ];
       serviceConfig = {
         User = serviceUser;
         Group = "projects";
