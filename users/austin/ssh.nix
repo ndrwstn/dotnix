@@ -338,6 +338,8 @@ in
       "10.1.50.*" = sandboxSshSettings;
       "epinephrine" = sandboxSshSettings;
       "epinephrine.impetuo.us" = sandboxSshSettings;
+      "aldosterone" = sandboxSshSettings;
+      "aldosterone.impetuo.us" = sandboxSshSettings;
     } // {
       # Manual "*" block with only desired defaults (no multiplexing options)
       "*" = {
