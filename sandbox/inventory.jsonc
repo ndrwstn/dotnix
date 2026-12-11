@@ -44,4 +44,51 @@
     "client_keys": ["monaco", "bradley", "halsey", "nimitz"],
     "opencode_password_ref": "default",
   },
+  "aldosterone": {
+    "vmid": 401,
+    "mac": "BC:24:11:1C:FF:E9",
+    "ip": "10.1.50.146",
+    "dns": "aldosterone.impetuo.us",
+    "trust_boundary": "default",
+    "projects": [
+      {
+        "name": "uslegal",
+        "repo": "git@gitea.impetuo.us:austin/uslegal.git",
+        "path": "/projects/uslegal",
+        "deploy_key": "aldosterone-gitea-uslegal",
+      },
+      {
+        "name": "template-discovery-requests",
+        "repo": "git@gitea.impetuo.us:uslegal/template-discovery-requests.git",
+        "path": "/projects/templates/discovery-requests",
+        "deploy_key": "aldosterone-gitea-template-discovery-requests",
+      },
+      {
+        "name": "template-discovery-responses",
+        "repo": "git@gitea.impetuo.us:uslegal/template-discovery-responses.git",
+        "path": "/projects/templates/discovery-responses",
+        "deploy_key": "aldosterone-gitea-template-discovery-responses",
+      },
+      {
+        "name": "template-letter",
+        "repo": "git@gitea.impetuo.us:uslegal/template-letter.git",
+        "path": "/projects/templates/letter",
+        "deploy_key": "aldosterone-gitea-template-letter",
+      },
+      {
+        "name": "template-motion",
+        "repo": "git@gitea.impetuo.us:uslegal/template-motion.git",
+        "path": "/projects/templates/motion",
+        "deploy_key": "aldosterone-gitea-template-motion",
+      },
+      {
+        "name": "template-praecipe",
+        "repo": "git@gitea.impetuo.us:uslegal/template-praecipe.git",
+        "path": "/projects/templates/praecipe",
+        "deploy_key": "aldosterone-gitea-template-praecipe",
+      },
+    ],
+    "client_keys": ["monaco", "bradley", "halsey", "nimitz"],
+    "opencode_password_ref": "default",
+  },
 }
