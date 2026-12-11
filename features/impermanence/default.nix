@@ -70,15 +70,6 @@ in
           }
           { directory = "/var/lib/opencode"; }
         ];
-        files = [
-          { file = "/etc/age/identity.key"; }
-          { file = "/etc/ssh/ssh_host_ed25519_key"; }
-          { file = "/etc/ssh/ssh_host_ed25519_key.pub"; }
-          { file = "/etc/ssh/ssh_host_rsa_key"; }
-          { file = "/etc/ssh/ssh_host_rsa_key.pub"; }
-          { file = "/etc/ssh/ssh_host_ecdsa_key"; }
-          { file = "/etc/ssh/ssh_host_ecdsa_key.pub"; }
-        ];
       };
 
       # The persisted subdirectories are bind-mounted below /home/austin, but

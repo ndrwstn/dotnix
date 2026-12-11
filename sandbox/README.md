@@ -24,9 +24,9 @@ Never put an OpenCode password or provider token in `inventory.jsonc`.
 There is one trust boundary, `default`. All current sandboxes share it. Split
 into per-boundary VMs and per-boundary secrets when the boundaries are defined.
 
-`projects` records the projects that belong in each sandbox. The same manifest
-is baked into the template image (see `machines/opencode/configuration.nix`);
-the inventory stays the human-readable record and is not parsed at runtime.
+`projects` is the human-readable record. The provisioning source of truth is
+`sandbox/hosts.nix`, which maps the CloudInit hostname to its projects; the
+image bakes it in.
 
 Current `epinephrine` projects and their deploy keys:
 
@@ -53,20 +53,39 @@ Recursive submodules use their own deploy keys:
 - `impetuous`:
   - `.opencode/skills/upgrade-k8s` → `epinephrine-gitea-opencode-skill-upgrade-k8s`
 
-On a sandbox the keys live in `/home/austin/.ssh/` (persisted). The template
-image contains the project manifest but no key material. Deliver a host's keys
-and trigger provisioning with:
+## Provisioning
+
+Build the template with:
 
 ```bash
-sandbox/provision.sh epinephrine austin@epinephrine.impetuo.us
+./bin/build-sandbox-image
 ```
 
-That decrypts `sandbox/secrets.age` locally, streams only that host's keys over
-SSH under their generic names (`github-nix`, `gitea-opencode`, ...), and runs
-`systemctl restart sandbox-projects`. The service clones any project whose
-working tree is missing and never pulls, resets, or overwrites an existing one,
-so a reboot cannot destroy agent changes. Re-run the script after adding a
-project or rotating a key.
+That decrypts `sandbox/template-identity.age` to inject the template identity
+and builds the image. The image contains the hostname -> projects registry from
+`sandbox/hosts.nix`, the identity at `/etc/age/identity.key`, and the encrypted
+`sandbox/secrets.age` at `/etc/sandbox/secrets.age`.
+
+CloudInit sets the hostname from the Proxmox VM name. On first boot
+`sandbox-projects` reads `/proc/sys/kernel/hostname`, decrypts the secret,
+installs only that host's keys under `/home/austin/.ssh` (generic names), sets
+`core.sshCommand` on each repo and submodule, and clones. There is no controller
+step.
+
+Create a clone with:
+
+```bash
+qm clone 9001 <vmid> --name <host> --full 1
+qm set <vmid> --net0 virtio=<mac>,bridge=vmbr0,firewall=1,tag=50
+qm start <vmid>
+```
+
+The sandbox provisions itself. The service never pulls, resets, or overwrites an
+existing working tree, so a reboot cannot destroy agent changes.
+
+The template identity is shared by every clone of the template, so a root
+sandbox can decrypt all hosts' entries. Use per-host templates if you need
+strict cryptographic isolation.
 
 ## DHCP and DNS
 
