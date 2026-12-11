@@ -113,6 +113,7 @@ in
   imports = [
     (modulesPath + "/profiles/qemu-guest.nix")
     (modulesPath + "/virtualisation/proxmox-image.nix")
+    ./secrets.nix
   ];
 
   nixpkgs.overlays = [ parallelImageBuildOverlay ];
@@ -188,6 +189,7 @@ in
   systemd.tmpfiles.rules = [
     "d /projects 2770 austin projects -"
     "d /persist 0750 root root -"
+    "d /persist/etc/ssh 0755 root root -"
   ];
 
   users.groups.projects = { };
@@ -220,6 +222,22 @@ in
   services.openssh = {
     enable = true;
     openFirewall = false;
+    # Host keys live on the durable disk so they survive reboots. sshd-keygen
+    # creates them there on first boot.
+    hostKeys = [
+      {
+        type = "ed25519";
+        path = "/persist/etc/ssh/ssh_host_ed25519_key";
+      }
+      {
+        type = "rsa";
+        path = "/persist/etc/ssh/ssh_host_rsa_key";
+      }
+      {
+        type = "ecdsa";
+        path = "/persist/etc/ssh/ssh_host_ecdsa_key";
+      }
+    ];
     settings = {
       PasswordAuthentication = false;
       PermitRootLogin = "no";
@@ -279,41 +297,13 @@ in
       "${config.programs.rex.package}/bin/rex";
   });
 
-  # Project manifest. The repository URLs, paths, and key *names* are not
-  # secret and are baked into the image. The key material is delivered per host
-  # by sandbox/provision.sh; until it arrives the service skips each project.
-  sandbox.projects = {
+  # Hostname-keyed provisioning. sandbox/hosts.nix maps the CloudInit
+  # hostname to its projects; the key material is selected from the decrypted
+  # sandbox secret by the same hostname at boot. There is no controller step.
+  sandbox.provision = {
     enable = true;
-    items = [
-      {
-        name = "nix";
-        repo = "git@github.com:ndrwstn/dotnix.git";
-        path = "/projects/nix";
-        key = "github-nix";
-      }
-      {
-        name = "opencode";
-        repo = "git@gitea.impetuo.us:austin/opencode-config.git";
-        path = "/projects/opencode";
-        key = "gitea-opencode";
-        submoduleKeys = {
-          ".opencode/skills/model-review" = "gitea-opencode-skill-model-review";
-          "extras/skills/day-recap" = "gitea-opencode-skill-day-recap";
-          "extras/skills/ha-dashboard-lookup" = "gitea-opencode-skill-ha-dashboard-lookup";
-          "extras/skills/ha-entity-lookup" = "gitea-opencode-skill-ha-entity-lookup";
-          "skills/upgrade-k8s" = "gitea-opencode-skill-upgrade-k8s";
-        };
-      }
-      {
-        name = "impetuous";
-        repo = "git@github.com:ndrwstn/khc-production.git";
-        path = "/projects/impetuous";
-        key = "github-impetuous";
-        submoduleKeys = {
-          ".opencode/skills/upgrade-k8s" = "gitea-opencode-skill-upgrade-k8s";
-        };
-      }
-    ];
+    keySecretFile = "/etc/sandbox/secrets.age";
+    hosts = import ../../sandbox/hosts.nix;
   };
 
   system.stateVersion = "26.05";

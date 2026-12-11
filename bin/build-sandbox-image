@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Build the sandbox template image with the age identity injected at evaluation
+# time. The identity is decrypted from the committed, user-encrypted blob and
+# passed through the environment; no key material is written to the repo.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+SANDBOX_TEMPLATE_KEY=$(
+  age -d -i <(jq -r .private_key secrets/ssh/machine-monaco.json) sandbox/template-identity.age
+)
+if [ -z "$SANDBOX_TEMPLATE_KEY" ]; then
+  echo "error: could not decrypt sandbox/template-identity.age" >&2
+  exit 1
+fi
+
+export SANDBOX_TEMPLATE_KEY
+exec nix build --impure --print-out-paths \
+  .#nixosConfigurations.opencode.config.system.build.cloudImage

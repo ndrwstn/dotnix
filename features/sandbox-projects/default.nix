@@ -1,18 +1,14 @@
-# Provision projects into a sandbox on boot.
+# Provision projects into a sandbox on boot, keyed by the hostname CloudInit
+# assigns.
 #
-# The project manifest is non-secret and is baked into the image. Per-host
-# deploy keys are deliberately *not* baked into the shared template; they are
-# delivered to the sandbox separately (see sandbox/provision.sh). The service
-# skips a project when its key is missing, so it is safe to run before the keys
-# arrive and again after they are installed.
-#
-# Clone semantics are clone-once: an existing working tree is never pulled,
-# reset, or overwritten. That keeps agent changes from being destroyed by a
-# reboot. Updates are explicit.
+# The flake bakes a hostname -> projects registry (sandbox/hosts.nix) and the
+# encrypted sandbox secret. At multi-user the service reads the hostname,
+# decrypts the secret with the template identity, installs only that host's
+# deploy keys, and clones. There is no controller step.
 { config, lib, pkgs, ... }:
 
 let
-  cfg = config.sandbox.projects;
+  cfg = config.sandbox.provision;
 
   keyPath = key: "${cfg.keyDir}/${key}";
 
@@ -68,6 +64,35 @@ let
     fi
   '';
 
+  # One case arm per known hostname. The runtime hostname comes from CloudInit.
+  hostCase = lib.concatStringsSep "\n" (lib.mapAttrsToList
+    (host: hostCfg: ''
+      ${host})
+        ${lib.concatMapStringsSep "\n" projectLines hostCfg.projects}
+        ;;
+    '')
+    cfg.hosts);
+
+  keyInstall = lib.optionalString (cfg.keySecretFile != null) ''
+    secret=""
+    identity=${lib.escapeShellArg cfg.identityFile}
+    if [ -r "$identity" ]; then
+      secret=$(mktemp)
+      trap 'rm -f "$secret"' EXIT
+      age -d -i "$identity" ${lib.escapeShellArg (toString cfg.keySecretFile)} > "$secret"
+    else
+      echo "sandbox-projects: no identity at $identity; skipping key install" >&2
+    fi
+
+    if [ -n "$secret" ] && [ -r "$secret" ]; then
+      for name in $(jq -r --arg host "$host" '.[$host] // {} | keys[]' "$secret"); do
+        generic="''${name#"$host"-}"
+        jq -r --arg host "$host" --arg key "$name" '.[$host][$key].private_key' "$secret" > "$keydir/$generic"
+        chmod 600 "$keydir/$generic"
+      done
+    fi
+  '';
+
   itemType = lib.types.submodule {
     options = {
       name = lib.mkOption { type = lib.types.str; };
@@ -75,19 +100,19 @@ let
       path = lib.mkOption { type = lib.types.str; };
       key = lib.mkOption {
         type = lib.types.str;
-        description = "Deploy-key file name under keyDir.";
+        description = "Generic deploy-key file name under keyDir.";
       };
       submoduleKeys = lib.mkOption {
         type = lib.types.attrsOf lib.types.str;
         default = { };
-        description = "Map of submodule path to deploy-key file name.";
+        description = "Map of submodule path to generic deploy-key file name.";
       };
     };
   };
 in
 {
-  options.sandbox.projects = {
-    enable = lib.mkEnableOption "provision projects into the sandbox";
+  options.sandbox.provision = {
+    enable = lib.mkEnableOption "provision projects by CloudInit hostname";
 
     user = lib.mkOption {
       type = lib.types.str;
@@ -104,19 +129,41 @@ in
       default = "/home/austin/.ssh";
     };
 
-    items = lib.mkOption {
-      type = lib.types.listOf itemType;
-      default = [ ];
+    hostnameFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/proc/sys/kernel/hostname";
+    };
+
+    identityFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/etc/age/identity.key";
+    };
+
+    keySecretFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Runtime path to the encrypted age file mapping hostname -> deploy keys.";
+    };
+
+    hosts = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        options.projects = lib.mkOption {
+          type = lib.types.listOf itemType;
+          default = [ ];
+        };
+      });
+      default = { };
+      description = "Hostname -> projects registry, keyed by the CloudInit name.";
     };
   };
 
-  config = lib.mkIf (cfg.enable && cfg.items != [ ]) {
+  config = lib.mkIf (cfg.enable && cfg.hosts != { }) {
     systemd.services.sandbox-projects = {
-      description = "Clone sandbox projects";
+      description = "Provision sandbox projects for the CloudInit hostname";
       wantedBy = [ "multi-user.target" ];
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
-      path = [ pkgs.git pkgs.openssh pkgs.coreutils ];
+      after = [ "network-online.target" "cloud-final.service" ];
+      wants = [ "network-online.target" "cloud-final.service" ];
+      path = [ pkgs.git pkgs.openssh pkgs.coreutils pkgs.jq pkgs.age ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -127,7 +174,19 @@ in
       script = ''
         set -eu
         export GIT_TERMINAL_PROMPT=0
-        ${lib.concatMapStringsSep "\n" projectLines cfg.items}
+        keydir=${lib.escapeShellArg cfg.keyDir}
+        host=$(cat ${lib.escapeShellArg cfg.hostnameFile})
+        host=$(printf '%s' "$host" | cut -d. -f1)
+        mkdir -p "$keydir"
+
+        ${keyInstall}
+
+        case "$host" in
+        ${hostCase}
+        *)
+          echo "sandbox-projects: no provisioning config for host '$host'" >&2
+          ;;
+        esac
       '';
     };
   };
