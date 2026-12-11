@@ -16,10 +16,12 @@ let
 
   keyPath = key: "${cfg.keyDir}/${key}";
 
-  # Select a specific deploy key for a git invocation without touching the
-  # repository's committed configuration.
-  gitSsh = key:
-    "GIT_SSH_COMMAND=\"ssh -i ${keyPath key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new\"";
+  # The SSH invocation for a deploy key. Used both for the one-shot clone and,
+  # persisted as core.sshCommand, for later fetches and pushes.
+  sshCommand = key:
+    "ssh -i ${keyPath key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new";
+
+  gitSsh = key: "GIT_SSH_COMMAND=${lib.escapeShellArg (sshCommand key)}";
 
   submoduleLines = project:
     lib.concatMapStringsSep "\n"
@@ -27,6 +29,12 @@ let
         if [ -f ${lib.escapeShellArg (keyPath sub.key)} ]; then
           ${gitSsh sub.key} git -C ${lib.escapeShellArg project.path} \
             submodule update --init ${lib.escapeShellArg sub.path} || true
+          # core.sshCommand is per-repository; the parent's value does not apply
+          # to submodule fetches. A submodule's .git is a file, not a directory.
+          if [ -e ${lib.escapeShellArg (project.path + "/" + sub.path + "/.git")} ]; then
+            git -C ${lib.escapeShellArg (project.path + "/" + sub.path)} \
+              config core.sshCommand ${lib.escapeShellArg (sshCommand sub.key)}
+          fi
         else
           echo "sandbox-projects: missing submodule key ${sub.key}; skipping ${project.name}:${sub.path}" >&2
         fi
@@ -50,6 +58,14 @@ let
         ${submoduleLines project}
       fi
     ''}
+
+    # Persist the key selection so later fetches and pushes inside the repo use
+    # the right deploy key, including for an already-existing working tree.
+    if [ -d ${lib.escapeShellArg (project.path + "/.git")} ] \
+       && [ -f ${lib.escapeShellArg (keyPath project.key)} ]; then
+      git -C ${lib.escapeShellArg project.path} config core.sshCommand \
+        ${lib.escapeShellArg (sshCommand project.key)}
+    fi
   '';
 
   itemType = lib.types.submodule {
