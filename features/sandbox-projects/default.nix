@@ -233,9 +233,8 @@ in
         host=$(printf '%s' "$host" | cut -d. -f1)
         mkdir -p "$keydir"
 
-        # Global key selection covers parent repos and every submodule, in any
-        # worktree, including ones created later.
-        git config --global core.sshCommand ${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"}
+        # Global key selection is configured in the Home Manager git settings
+        # (core.sshCommand -> /run/current-system/sw/bin/git-ssh).
 
         ${keyInstall}
 
@@ -247,5 +246,8 @@ in
         esac
       '';
     };
+
+    # Stable path for core.sshCommand in the Home Manager git settings.
+    environment.systemPackages = [ gitSshWrapper ];
   };
 }
