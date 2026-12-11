@@ -319,6 +319,9 @@ in
             email = "austin@impetuo.us";
           };
           init.defaultBranch = "master";
+          # Select the per-repo deploy key from the remote path. Installed by
+          # the sandbox-projects feature at this stable system path.
+          core.sshCommand = "/run/current-system/sw/bin/git-ssh";
         };
       };
       delta = {
