@@ -294,6 +294,41 @@ in
           StrictHostKeyChecking = "accept-new";
         };
       };
+
+      # Interactive tooling. Compilers/runtimes stay out of the base image;
+      # use a project dev shell for those.
+      neovim = {
+        enable = true;
+        defaultEditor = true;
+      };
+      eza.enable = true;
+      fzf.enable = true;
+      direnv = {
+        enable = true;
+        nix-direnv.enable = true;
+      };
+      git = {
+        enable = true;
+        settings = {
+          user = {
+            name = "Andrew Austin";
+            email = "austin@impetuo.us";
+          };
+          init.defaultBranch = "master";
+        };
+      };
+      delta = {
+        enable = true;
+        enableGitIntegration = true;
+        options = {
+          line-numbers = true;
+          side-by-side = true;
+        };
+      };
+      lazygit = {
+        enable = true;
+        settings.git.mainBranches = [ "master" "dev" ];
+      };
     };
 
     # Run the personal Rex server for this account. Linger is enabled in the
