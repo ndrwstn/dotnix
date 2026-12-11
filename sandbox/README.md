@@ -67,10 +67,35 @@ and builds the image. The image contains the hostname -> projects registry from
 `sandbox/secrets.age` at `/etc/sandbox/secrets.age`.
 
 CloudInit sets the hostname from the Proxmox VM name. On first boot
-`sandbox-projects` reads `/proc/sys/kernel/hostname`, decrypts the secret,
-installs only that host's keys under `/home/austin/.ssh` (generic names), sets
-`core.sshCommand` on each repo and submodule, and clones. There is no controller
-step.
+`sandbox-projects` reads `/proc/sys/kernel/hostname`, decrypts the secret, and
+installs only that host's keys under `/home/austin/.ssh` (generic names). It
+then creates each project as a bare repo plus one worktree per default branch
+that exists upstream. There is no controller step.
+
+## Project layout and worktrees
+
+```text
+/projects/<project>/
+  repo.git/          # bare repo: objects, refs, config, modules
+  master/            # worktree for master (if upstream has it)
+  dev/               # worktree for dev (if upstream has it)
+```
+
+Key selection is automatic: the user's global `core.sshCommand` points at an
+internal `git-ssh` dispatcher that picks the right deploy key from the
+repository path, so it works for parent repos and submodules in every worktree.
+
+Create and remove worktrees with plain git:
+
+```bash
+git -C /projects/opencode/repo.git worktree add /projects/opencode/feat-x -b feat-x dev
+git -C /projects/opencode/feat-x submodule update --init --recursive
+git -C /projects/opencode/repo.git worktree list
+git -C /projects/opencode/repo.git worktree remove --force /projects/opencode/feat-x
+```
+
+A worktree containing submodules needs `--force` to remove; git refuses
+otherwise. The service never pulls, resets, or removes an existing worktree.
 
 Create a clone with:
 

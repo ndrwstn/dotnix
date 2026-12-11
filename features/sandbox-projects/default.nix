@@ -1,10 +1,14 @@
 # Provision projects into a sandbox on boot, keyed by the hostname CloudInit
 # assigns.
 #
-# The flake bakes a hostname -> projects registry (sandbox/hosts.nix) and the
-# encrypted sandbox secret. At multi-user the service reads the hostname,
-# decrypts the secret with the template identity, installs only that host's
-# deploy keys, and clones. There is no controller step.
+# Each project is a bare repo at <path>/repo.git with one worktree per default
+# branch (<path>/master, <path>/dev, ...) that exists upstream. Agents create
+# additional worktrees with plain `git worktree add`.
+#
+# Git stores submodule git dirs per worktree, and a new worktree clones them
+# before any per-submodule config exists. To keep that automatic, the bare repo
+# uses one internal ssh wrapper as core.sshCommand; it selects the deploy key
+# from the repository path for both parent repos and submodules.
 { config, lib, pkgs, ... }:
 
 let
@@ -12,59 +16,104 @@ let
 
   keyPath = key: "${cfg.keyDir}/${key}";
 
-  # The SSH invocation for a deploy key. Used both for the one-shot clone and,
-  # persisted as core.sshCommand, for later fetches and pushes.
   sshCommand = key:
     "ssh -i ${keyPath key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new";
 
   gitSsh = key: "GIT_SSH_COMMAND=${lib.escapeShellArg (sshCommand key)}";
 
-  submoduleLines = project:
-    lib.concatMapStringsSep "\n"
-      (sub: ''
-        if [ -f ${lib.escapeShellArg (keyPath sub.key)} ]; then
-          ${gitSsh sub.key} git -C ${lib.escapeShellArg project.path} \
-            submodule update --init ${lib.escapeShellArg sub.path} || true
-          # core.sshCommand is per-repository; the parent's value does not apply
-          # to submodule fetches. A submodule's .git is a file, not a directory.
-          if [ -e ${lib.escapeShellArg (project.path + "/" + sub.path + "/.git")} ]; then
-            git -C ${lib.escapeShellArg (project.path + "/" + sub.path)} \
-              config core.sshCommand ${lib.escapeShellArg (sshCommand sub.key)}
-          fi
-        else
-          echo "sandbox-projects: missing submodule key ${sub.key}; skipping ${project.name}:${sub.path}" >&2
-        fi
-      '')
-      (lib.mapAttrsToList (path: key: { inherit path key; }) project.submoduleKeys);
+  # "git@host:owner/repo.git" -> "owner/repo.git"
+  repoPath = repo: lib.last (lib.splitString ":" repo);
 
-  projectLines = project: ''
-    if [ -d ${lib.escapeShellArg (project.path + "/.git")} ]; then
-      echo "sandbox-projects: ${project.name} already present, skipping clone"
-    elif [ ! -f ${lib.escapeShellArg (keyPath project.key)} ]; then
-      echo "sandbox-projects: missing key ${project.key}; skipping ${project.name}" >&2
+  # The opencode skill submodules follow this repo/key naming convention.
+  submoduleRepoFromKey = key:
+    if lib.hasPrefix "gitea-opencode-skill-" key then
+      "austin/opencode-skill-${lib.removePrefix "gitea-opencode-skill-" key}.git"
     else
-      echo "sandbox-projects: cloning ${project.name}"
-      ${gitSsh project.key} git clone --no-recurse-submodules \
-        ${lib.escapeShellArg project.repo} ${lib.escapeShellArg project.path} \
-        || echo "sandbox-projects: clone failed for ${project.name}" >&2
+      null;
+
+  allProjects = lib.concatMap (host: host.projects) (lib.attrValues cfg.hosts);
+  parentMap = lib.listToAttrs (map (p: { name = repoPath p.repo; value = p.key; }) allProjects);
+  submoduleKeys = lib.unique (lib.concatMap (p: lib.attrValues p.submoduleKeys) allProjects);
+  submoduleMap = lib.listToAttrs (lib.concatMap
+    (key:
+      let repo = submoduleRepoFromKey key;
+      in lib.optional (repo != null) { name = repo; value = key; })
+    submoduleKeys);
+  repoMap = parentMap // submoduleMap;
+
+  repoCases = lib.concatStringsSep "\n" (lib.mapAttrsToList
+    (repo: key: ''
+      ${repo})
+        key=${lib.escapeShellArg key}
+        ;;
+    '')
+    repoMap);
+
+  # One ssh entrypoint for every worktree/submodule. Git passes the remote
+  # command (git-upload-pack 'owner/repo.git') as the final argument.
+  gitSshWrapper = pkgs.writeShellApplication {
+    name = "git-ssh";
+    runtimeInputs = [ pkgs.openssh pkgs.coreutils ];
+    text = ''
+      set -euo pipefail
+      last=""
+      for arg in "$@"; do last="$arg"; done
+      path=$(printf '%s' "$last" | sed -e "s/^[^']*'//" -e "s/'.*$//")
+      case "$path" in
+        ${repoCases}
+        *)
+          echo "git-ssh: no deploy key for '$path'" >&2
+          exit 1
+          ;;
+      esac
+      exec ssh -i "$HOME/.ssh/$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$@"
+    '';
+  };
+
+  submoduleLine = project: ''
+    git -C "$wt" submodule update --init --recursive \
+      || echo "sandbox-projects: submodule update failed for ${project.name}" >&2
+  '';
+
+  branchLines = project: branch: ''
+    wt="$project_root/${branch}"
+    if [ ! -e "$wt/.git" ]; then
+      if git -C "$repo_dir" show-ref --verify --quiet "refs/heads/${branch}"; then
+        git -C "$repo_dir" worktree add "$wt" "${branch}" \
+          || echo "sandbox-projects: worktree add failed for ${project.name}:${branch}" >&2
+      elif git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/${branch}"; then
+        git -C "$repo_dir" worktree add -b "${branch}" "$wt" "origin/${branch}" \
+          || echo "sandbox-projects: worktree add failed for ${project.name}:${branch}" >&2
+      else
+        echo "sandbox-projects: branch ${branch} not found for ${project.name}; skipping" >&2
+      fi
     fi
 
     ${lib.optionalString (project.submoduleKeys != { }) ''
-      if [ -d ${lib.escapeShellArg (project.path + "/.git")} ]; then
-        ${submoduleLines project}
+      if [ -e "$wt/.git" ]; then
+        ${submoduleLine project}
       fi
     ''}
-
-    # Persist the key selection so later fetches and pushes inside the repo use
-    # the right deploy key, including for an already-existing working tree.
-    if [ -d ${lib.escapeShellArg (project.path + "/.git")} ] \
-       && [ -f ${lib.escapeShellArg (keyPath project.key)} ]; then
-      git -C ${lib.escapeShellArg project.path} config core.sshCommand \
-        ${lib.escapeShellArg (sshCommand project.key)}
-    fi
   '';
 
-  # One case arm per known hostname. The runtime hostname comes from CloudInit.
+  projectLines = project: ''
+    project_root=${lib.escapeShellArg project.path}
+    repo_dir="$project_root/repo.git"
+
+    if [ ! -d "$repo_dir" ]; then
+      echo "sandbox-projects: cloning bare ${project.name}"
+      GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"} \
+        git clone --bare ${lib.escapeShellArg project.repo} "$repo_dir" \
+        || echo "sandbox-projects: bare clone failed for ${project.name}" >&2
+    fi
+
+    if [ -d "$repo_dir" ]; then
+      git -C "$repo_dir" config core.sshCommand ${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"}
+    fi
+
+    ${lib.concatMapStringsSep "\n" (branchLines project) project.branches}
+  '';
+
   hostCase = lib.concatStringsSep "\n" (lib.mapAttrsToList
     (host: hostCfg: ''
       ${host})
@@ -79,7 +128,7 @@ let
     if [ -r "$identity" ]; then
       secret=$(mktemp)
       trap 'rm -f "$secret"' EXIT
-      age -d -i "$identity" ${lib.escapeShellArg (toString cfg.keySecretFile)} > "$secret"
+      age -d -i "$identity" ${lib.escapeShellArg cfg.keySecretFile} > "$secret"
     else
       echo "sandbox-projects: no identity at $identity; skipping key install" >&2
     fi
@@ -101,6 +150,11 @@ let
       key = lib.mkOption {
         type = lib.types.str;
         description = "Generic deploy-key file name under keyDir.";
+      };
+      branches = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ "master" "dev" ];
+        description = "Default worktrees to create when the branch exists upstream.";
       };
       submoduleKeys = lib.mkOption {
         type = lib.types.attrsOf lib.types.str;
@@ -163,7 +217,7 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" "cloud-final.service" ];
       wants = [ "network-online.target" "cloud-final.service" ];
-      path = [ pkgs.git pkgs.openssh pkgs.coreutils pkgs.jq pkgs.age ];
+      path = [ pkgs.git pkgs.openssh pkgs.coreutils pkgs.jq pkgs.age gitSshWrapper ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -178,6 +232,10 @@ in
         host=$(cat ${lib.escapeShellArg cfg.hostnameFile})
         host=$(printf '%s' "$host" | cut -d. -f1)
         mkdir -p "$keydir"
+
+        # Global key selection covers parent repos and every submodule, in any
+        # worktree, including ones created later.
+        git config --global core.sshCommand ${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"}
 
         ${keyInstall}
 
