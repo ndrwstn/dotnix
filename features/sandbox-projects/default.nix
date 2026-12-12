@@ -3,7 +3,9 @@
 #
 # Each project is a bare repo at <path>/repo.git with one worktree per default
 # branch (<path>/master, <path>/dev, ...) that exists upstream. Agents create
-# additional worktrees with plain `git worktree add`.
+# additional worktrees with plain `git worktree add`. Provisioned worktrees
+# track their origin/<branch>; the service refreshes remote-tracking refs at
+# boot but never moves a local branch or a worktree.
 #
 # The encrypted secret is the repo -> deploy-key authority. At boot the service
 # writes /run/sandbox/git-ssh-map from the host's secret, and the git-ssh
@@ -59,6 +61,15 @@ let
     fi
 
     if [ -e "$wt/.git" ]; then
+      # `clone --bare` materializes every remote head as a local branch, so
+      # the worktree is created from a branch that records no upstream. Point
+      # it at its origin counterpart so status, pull, and push work.
+      if [ -z "$(git -C "$repo_dir" config --get "branch.${branch}.remote")" ] \
+        && git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/${branch}"; then
+        git -C "$repo_dir" branch --set-upstream-to="origin/${branch}" "${branch}" \
+          || echo "sandbox-projects: could not set upstream for ${project.name}:${branch}" >&2
+      fi
+
       git -C "$wt" submodule update --init --recursive \
         || echo "sandbox-projects: submodule update failed for ${project.name}:${branch}" >&2
     fi
@@ -77,6 +88,17 @@ let
 
     if [ -d "$repo_dir" ]; then
       git -C "$repo_dir" config core.sshCommand ${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"}
+
+      # `clone --bare` records no fetch refspec, so the repo has no origin/*
+      # refs and nothing can track an upstream. Install the standard layout so
+      # `git fetch` maintains remote-tracking branches.
+      git -C "$repo_dir" config --replace-all remote.origin.fetch \
+        '+refs/heads/*:refs/remotes/origin/*'
+
+      # Refresh origin/* on every boot. A fetch only moves remote-tracking
+      # refs; it never moves a local branch or a worktree.
+      git -C "$repo_dir" fetch origin --prune \
+        || echo "sandbox-projects: fetch failed for ${project.name}" >&2
     fi
 
     ${lib.concatMapStringsSep "\n" (branchLines project) project.branches}

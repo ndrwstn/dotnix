@@ -75,6 +75,11 @@ wrapper, then creates each project as a bare repo plus one worktree per default
 branch that exists upstream, running `git submodule update --init --recursive`
 for each. There is no controller step.
 
+`git clone --bare` records no fetch refspec, so the service installs
+`remote.origin.fetch` itself, refreshes `origin/*` on every boot, and points
+each provisioned branch at its `origin/<branch>` upstream. Fetching only moves
+remote-tracking refs; local branches and worktrees are never moved.
+
 ## Project layout and worktrees
 
 ```text
@@ -92,14 +97,18 @@ parent repos and submodules can live on any host or organization.
 Create and remove worktrees with plain git:
 
 ```bash
-git -C /projects/opencode/repo.git worktree add /projects/opencode/feat-x -b feat-x dev
+git -C /projects/opencode/repo.git worktree add /projects/opencode/feat-x -b feat-x origin/dev
 git -C /projects/opencode/feat-x submodule update --init --recursive
 git -C /projects/opencode/repo.git worktree list
 git -C /projects/opencode/repo.git worktree remove --force /projects/opencode/feat-x
 ```
 
-A worktree containing submodules needs `--force` to remove; git refuses
-otherwise. The service never pulls, resets, or removes an existing worktree.
+Starting a worktree from `origin/dev` tracks the upstream branch automatically.
+Starting one from the local `dev` branch does not; set it with
+`git push -u origin feat-x` (or `git branch --set-upstream-to=origin/feat-x`
+once the remote branch exists). A worktree containing submodules needs
+`--force` to remove; git refuses otherwise. The service fetches
+remote-tracking refs but never pulls, resets, or removes an existing worktree.
 
 Create a clone with:
 
@@ -109,8 +118,9 @@ qm set <vmid> --net0 virtio=<mac>,bridge=vmbr0,firewall=1,tag=50
 qm start <vmid>
 ```
 
-The sandbox provisions itself. The service never pulls, resets, or overwrites an
-existing working tree, so a reboot cannot destroy agent changes.
+The sandbox provisions itself. The service refreshes remote-tracking refs but
+never pulls, resets, or overwrites an existing working tree, so a reboot cannot
+destroy agent changes.
 
 The template identity is shared by every clone of the template, so a root
 sandbox can decrypt all hosts' entries. Use per-host templates if you need
