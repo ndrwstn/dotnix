@@ -134,7 +134,7 @@ in
   proxmox.partitionTableType = "legacy";
   # Fixed-size durable disk so /nix has room for local nixos-rebuild runs and
   # a couple of generations. The image is mostly empty and stays thin on ZFS.
-  virtualisation.diskSize = "16G";
+  virtualisation.diskSize = 16384; # 16 GiB, in MiB
 
   # The image-builder disk is labeled `nixos`. Its existing /nix and /boot
   # directories are exposed from one durable mount below. The root itself is a
