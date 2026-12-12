@@ -132,9 +132,9 @@ in
   image.baseName = "NixOS-OPENCODE-${config.system.nixos.label}";
 
   proxmox.partitionTableType = "legacy";
-  # Avoid cptofs pathologies from copying into a mostly-empty fixed-size
-  # filesystem. Proxmox can grow the imported disk at deployment time.
-  virtualisation.diskSize = "auto";
+  # Fixed-size durable disk so /nix has room for local nixos-rebuild runs and
+  # a couple of generations. The image is mostly empty and stays thin on ZFS.
+  virtualisation.diskSize = "16G";
 
   # The image-builder disk is labeled `nixos`. Its existing /nix and /boot
   # directories are exposed from one durable mount below. The root itself is a
