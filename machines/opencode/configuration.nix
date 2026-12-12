@@ -319,6 +319,10 @@ in
             email = "austin@impetuo.us";
           };
           init.defaultBranch = "master";
+          # Set an upstream on the first push, so branches an agent creates
+          # from a local default branch (instead of origin/<branch>) still get
+          # pull/push tracking without an explicit `-u`.
+          push.autoSetupRemote = true;
           # Select the per-repo deploy key from the remote path. Installed by
           # the sandbox-projects feature at this stable system path.
           core.sshCommand = "/run/current-system/sw/bin/git-ssh";
