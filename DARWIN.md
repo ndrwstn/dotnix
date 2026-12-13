@@ -57,11 +57,11 @@ You have two options:
 
 This flake supports the following machine configurations:
 
-| Machine   | Architecture     | System Type    |
-| --------- | ---------------- | -------------- |
-| Monaco    | Apple Silicon M2 | aarch64-darwin |
-| Plutonium | Intel x86_64     | x86_64-darwin  |
-| Silver    | Intel x86_64     | x86_64-darwin  |
+| Machine   | Architecture            | System Type    |
+| --------- | ----------------------- | -------------- |
+| Monaco    | Apple M4 Pro (Mac Mini) | aarch64-darwin |
+| Plutonium | Intel x86_64            | x86_64-darwin  |
+| Silver    | Intel x86_64            | x86_64-darwin  |
 
 ## Initial Setup
 
