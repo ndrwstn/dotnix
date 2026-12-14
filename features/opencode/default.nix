@@ -146,6 +146,7 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" "opencode-config.service" ];
       wants = [ "network-online.target" "opencode-config.service" ];
+      path = [ pkgs.git pkgs.openssh ];
       serviceConfig = {
         User = serviceUser;
         Group = "projects";
