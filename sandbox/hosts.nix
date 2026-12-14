@@ -26,6 +26,11 @@
         repo = "git@github.com:ndrwstn/khc-production.git";
         path = "/projects/impetuous";
       }
+      {
+        name = "nixautopkgs";
+        repo = "git@github.com:ndrwstn/nixautopkgs.git";
+        path = "/projects/nixautopkgs";
+      }
     ];
   };
 

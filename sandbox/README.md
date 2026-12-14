@@ -31,11 +31,12 @@ either file: `sandbox/secrets.age` is the authority for repo -> key.
 
 Current `epinephrine` projects and their deploy keys:
 
-| Project     | Repository                                        | Deploy key                     |
-| ----------- | ------------------------------------------------- | ------------------------------ |
-| `nix`       | `git@github.com:ndrwstn/dotnix.git`               | `epinephrine-github-nix`       |
-| `opencode`  | `git@gitea.impetuo.us:austin/opencode-config.git` | `epinephrine-gitea-opencode`   |
-| `impetuous` | `git@github.com:ndrwstn/khc-production.git`       | `epinephrine-github-impetuous` |
+| Project       | Repository                                        | Deploy key                       |
+| ------------- | ------------------------------------------------- | -------------------------------- |
+| `nix`         | `git@github.com:ndrwstn/dotnix.git`               | `epinephrine-github-nix`         |
+| `opencode`    | `git@gitea.impetuo.us:austin/opencode-config.git` | `epinephrine-gitea-opencode`     |
+| `impetuous`   | `git@github.com:ndrwstn/khc-production.git`       | `epinephrine-github-impetuous`   |
+| `nixautopkgs` | `git@github.com:ndrwstn/nixautopkgs.git`          | `epinephrine-github-nixautopkgs` |
 
 Private repositories are cloned with read-write deploy keys named
 `<host>-<site>-<repo>` (for example `epinephrine-github-nix`). Each key is
