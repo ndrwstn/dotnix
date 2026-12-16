@@ -33,6 +33,12 @@ in
       default = "master";
       description = "Branch cloned when no editable /projects/opencode worktree exists.";
     };
+
+    passwordSecretFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Decrypted agenix sandbox bundle used by the opencode-provision unit to set the OpenCode service password during provisioning.";
+    };
   };
 
   config = lib.mkIf pkgs.stdenv.isLinux {
@@ -60,6 +66,7 @@ in
       zip
       p7zip
       bzip2
+      util-linux
       # OpenCode v2 has no `attach` command. The TUI discovers the managed
       # background service through ~/.local/state/opencode/service.json; this
       # wrapper exists only to give the sandbox session a familiar name.
@@ -95,15 +102,12 @@ in
     # repo is a normal editable project on this host, point at that worktree;
     # otherwise keep a pull-only clone under ~/.config/opencode/repo.
     systemd.services.opencode-config = {
-      description = "Deploy the OpenCode config into the user XDG config";
+      description = "Link the OpenCode config into the user XDG config";
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" "sandbox-projects.service" ];
-      wants = [ "network-online.target" "sandbox-projects.service" ];
-      path = [ pkgs.git pkgs.openssh pkgs.coreutils ];
-      environment = {
-        GIT_SSH_COMMAND = "/run/current-system/sw/bin/git-ssh";
-        GIT_TERMINAL_PROMPT = "0";
-      };
+      wants = [ "network-online.target" ];
+      requires = [ "sandbox-projects.service" ];
+      path = [ pkgs.coreutils ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -116,16 +120,10 @@ in
         project=/projects/opencode/master
         if [ -d "$project" ]; then
           src="$project"
-        else
+        elif [ -d "$dest/repo/.git" ]; then
           src="$dest/repo"
-          if [ ! -d "$src/.git" ]; then
-            mkdir -p "$dest"
-            git clone --recurse-submodules --branch ${lib.escapeShellArg cfg.configBranch} \
-              ${lib.escapeShellArg cfg.configRepo} "$src"
-          fi
-        fi
-        if [ ! -d "$src" ]; then
-          echo "opencode-config: no config source at $src" >&2
+        else
+          echo "opencode-config: no local config source; run opencode-config-sync" >&2
           exit 1
         fi
         mkdir -p "$dest"
@@ -141,11 +139,61 @@ in
       '';
     };
 
+    systemd.services.opencode-config-sync = {
+      description = "Fetch or update the fallback OpenCode config repository";
+      after = [ "network-online.target" "sandbox-projects.service" ];
+      wants = [ "network-online.target" ];
+      requires = [ "sandbox-projects.service" ];
+      path = [ pkgs.git pkgs.openssh pkgs.coreutils ];
+      environment = {
+        GIT_SSH_COMMAND = "/run/current-system/sw/bin/git-ssh";
+        GIT_TERMINAL_PROMPT = "0";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        User = serviceUser;
+        Group = "projects";
+        TimeoutStartSec = "180";
+      };
+      script = ''
+        set -eu
+        dest="${serviceHome}/.config/opencode"
+        project=/projects/opencode/master
+        if [ -d "$project" ]; then
+          exit 0
+        fi
+        src="$dest/repo"
+        if [ ! -d "$src/.git" ]; then
+          mkdir -p "$dest"
+          timeout 120 git clone --recurse-submodules \
+            --branch ${lib.escapeShellArg cfg.configBranch} \
+            ${lib.escapeShellArg cfg.configRepo} "$src"
+        else
+          timeout 120 git -C "$src" fetch --prune
+          timeout 120 git -C "$src" submodule update --init --recursive
+        fi
+        if [ ! -d "$src/.git" ]; then
+          echo "opencode-config-sync: no config repository at $src" >&2
+          exit 1
+        fi
+      '';
+    };
+
+    systemd.timers.opencode-config-sync = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "5min";
+        OnCalendar = "hourly";
+        Unit = "opencode-config-sync.service";
+      };
+    };
+
     systemd.services.opencode-serve = {
       description = "OpenCode v2 HTTP server";
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" "opencode-config.service" ];
-      wants = [ "network-online.target" "opencode-config.service" ];
+      wants = [ "network-online.target" ];
+      requires = [ "opencode-config.service" ];
       path = [ pkgs.git pkgs.openssh ];
       serviceConfig = {
         User = serviceUser;
@@ -164,6 +212,36 @@ in
         StateDirectory = "opencode";
         StateDirectoryMode = "0750";
       };
+    };
+
+    # One-time provisioning action: not wanted or started by boot. The
+    # controller/operator starts this unit after the per-sandbox switch when
+    # the OpenCode service state is ready to receive passwords.opencode.
+    systemd.services.opencode-provision = lib.mkIf (cfg.passwordSecretFile != null) {
+      description = "Provision OpenCode service password from the sandbox secret";
+      path = [ pkgs.coreutils pkgs.jq ];
+      serviceConfig = {
+        Type = "oneshot";
+        User = serviceUser;
+        Group = "projects";
+        WorkingDirectory = "/projects";
+        Environment = [
+          "HOME=${serviceHome}"
+          "XDG_CONFIG_HOME=${serviceHome}/.config"
+          "XDG_DATA_HOME=${serviceHome}/.local/share"
+          "XDG_STATE_HOME=${serviceHome}/.local/state"
+        ];
+      };
+      script = ''
+        set -eu
+        secret=${lib.escapeShellArg (if cfg.passwordSecretFile == null then "" else cfg.passwordSecretFile)}
+        if [ ! -r "$secret" ]; then
+          echo "opencode-provision: sandbox secret is not available" >&2
+          exit 1
+        fi
+        password=$(jq -er '.passwords.opencode | select(type == "string" and length > 0)' "$secret")
+        exec ${opencode}/bin/opencode service set password "$password"
+      '';
     };
 
     systemd.services.opencode-sqlite-maintenance = {
