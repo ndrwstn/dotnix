@@ -38,14 +38,22 @@ Per-sandbox configurations:
 - declare `age.secrets."opencode-sandbox"` using the normal agenix module;
 - use `/persist/etc/ssh/ssh_host_ed25519_key` as the agenix identity path;
 - enable sandbox project provisioning from the decrypted secret path;
+- set the `git-ssh` override only on configurations that install the
+  sandbox wrapper;
 - expose the one-time `opencode-provision` unit for setting the service
   password during provisioning.
 
+Each sandbox age bundle is encrypted to Austin and that sandbox's host key.
+
 The generic template disables NixOS SSH host-key generation. The per-clone host
 key is supplied by cloud-init and persisted in `/persist` before sshd starts.
-Authorized client SSH keys are managed by the flake. The sandbox bootstrap and
-Proxmox control-plane steps are private operator responsibilities, not part of
-this repository.
+The host key must already exist at
+`/persist/etc/ssh/ssh_host_ed25519_key` before the first activation of a
+per-host generation, because agenix activation runs before cloud-init on boot:
+fresh clones boot the generic template, finish cloud-init, and then switch to
+the matching per-sandbox configuration. Authorized client SSH keys are managed
+by the flake. The sandbox bootstrap and Proxmox control-plane steps are private
+operator responsibilities, not part of this repository.
 
 ## Services
 
@@ -70,9 +78,13 @@ opencode --server http://<vm-ip>:4096
 ```
 
 `opencode-provision` reads `passwords.opencode` from the decrypted sandbox
-secret and runs `opencode service set password` once during provisioning. The
-resulting service state persists under
-`/persist/home/austin/.local/state/opencode/service.json`.
+secret and runs `opencode service set password` once during provisioning. It
+then restarts `opencode-serve.service` because changing the managed service
+setting stops the server, and waits for the unit to report active. A Nix switch
+does not apply `passwords.opencode`: after a switch or a bundle password change,
+the controller/operator must deliberately start `opencode-provision.service`
+and perform the final authenticated access/pairing check. The resulting service
+state persists under `/persist/home/austin/.local/state/opencode/service.json`.
 
 ## Connecting
 
@@ -104,8 +116,19 @@ runs.
 ## Updates and recovery
 
 The template boots the NixOS generation built into the image. It does not fetch
-or rebuild the flake at boot. The NixOS generation remains available across
-reboots because `/nix` and `/boot` are durable; a reboot clears the tmpfs root
-but preserves `/persist` and `/projects`. Per-sandbox updates and bootstrap
-operations are performed by the operator/control plane using the private
-contract, not by scripts in this repository.
+or rebuild the flake at boot, and there are no automatic Git sync timers. The
+`opencode-config` boot service only links an existing local config checkout;
+it does not run Git commands, recursively delete paths, or replace non-symlink
+files. `opencode-config-provision.service` is an explicit action that creates
+a missing fallback config checkout atomically; it does not restart or activate
+services. `sandbox-projects-enroll.service` is an explicit create-only action
+that creates missing project repositories and worktrees; rerunning it leaves
+existing checkouts untouched. Subsequent repository updates are ordinary
+explicit Git CLI commands. Password application is the deliberate
+`opencode-provision.service` bootstrap exception described above.
+
+The NixOS generation remains available across reboots because `/nix` and
+`/boot` are durable; a reboot clears the tmpfs root but preserves `/persist`
+and `/projects`. Per-sandbox updates and bootstrap operations are performed by
+the operator/control plane using the private contract, not by scripts in this
+repository.
