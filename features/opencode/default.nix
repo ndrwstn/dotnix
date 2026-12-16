@@ -174,8 +174,15 @@ in
               ${lib.escapeShellArg cfg.configRepo} "$src"
             need_start=1
           else
-            if [ -n "$(timeout 120 git -C "$src" status --porcelain)" ]; then
+            # Ignore submodule pointer/checkout drift here; it is repaired by
+            # submodule update below. Refuse only actual local edits.
+            if [ -n "$(timeout 120 git -C "$src" status --porcelain --ignore-submodules=all)" ]; then
               echo "opencode-config-sync: local changes in $src; refusing to update" >&2
+              exit 1
+            fi
+            if [ -n "$(timeout 120 git -C "$src" submodule foreach --quiet --recursive \
+              'git status --porcelain --untracked-files=no' 2>/dev/null)" ]; then
+              echo "opencode-config-sync: local changes in a submodule of $src; refusing to update" >&2
               exit 1
             fi
             before=$(git -C "$src" rev-parse HEAD)
@@ -195,6 +202,11 @@ in
         if [ ! -d "$src" ]; then
           echo "opencode-config-sync: no config source at $src" >&2
           exit 1
+        fi
+
+        config_link="${serviceHome}/.config/opencode/opencode.json"
+        if [ "$(readlink "$config_link" 2>/dev/null || true)" != "$src/config.json" ]; then
+          need_start=1
         fi
 
         if [ "$need_start" -eq 0 ]; then
