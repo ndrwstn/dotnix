@@ -71,6 +71,13 @@ tmp/
 # Unencrypted jsons used to make .age keys
 secrets/**/*.json
 
+# Sandbox plaintext bootstrap secrets (current and legacy paths)
+secrets/sandbox/**/*.jsonc
+sandbox/private/
+sandbox/**/*.secret.jsonc
+sandbox/**/*.jsonc
+sandbox/**/*.json
+
 _notes/
 
 # Template age identity keys — generated locally, never committed
