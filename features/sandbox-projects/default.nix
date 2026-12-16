@@ -419,6 +419,12 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Keep the runtime map/status directory independent of the installer's
+    # service lifecycle so a rejected restart cannot remove the active map.
+    systemd.tmpfiles.rules = [
+      "d /run/sandbox 0755 ${cfg.user} ${cfg.group} -"
+    ];
+
     assertions = [
       {
         assertion = lib.hasPrefix "/run/agenix/" cfg.secretFile;
@@ -444,8 +450,6 @@ in
         User = cfg.user;
         Group = cfg.group;
         WorkingDirectory = "/projects";
-        RuntimeDirectory = "sandbox";
-        RuntimeDirectoryMode = "0755";
       };
       script = ''
         set -eu

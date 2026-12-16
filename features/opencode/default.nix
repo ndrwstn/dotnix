@@ -162,85 +162,148 @@ in
         project=/projects/opencode/master
         src=""
         update_failed=0
-        need_start=0
+        update_changed=0
 
-        if [ -d "$project" ]; then
-          src="$project"
-        else
-          src="$dest/repo"
-          if [ ! -d "$src/.git" ]; then
-            mkdir -p "$dest"
-            if timeout 120 git clone --recurse-submodules \
-              --branch "$branch" \
-              ${lib.escapeShellArg cfg.configRepo} "$src"; then
-              need_start=1
-            else
-              echo "opencode-config-sync: config clone failed for $src" >&2
-              update_failed=1
+        checkout_ready() {
+          local dir="$1" sub_status=""
+          [ -d "$dir" ] || return 1
+          [ -f "$dir/config.json" ] || return 1
+          [ -f "$dir/instructions.md" ] || return 1
+          [ -f "$dir/cli.json" ] || return 1
+          [ -d "$dir/agents" ] || return 1
+          [ -d "$dir/skills" ] || return 1
+          [ -d "$dir/themes" ] || return 1
+          if [ -e "$dir/.git" ]; then
+            if ! sub_status=$(timeout 20 git -C "$dir" submodule status --recursive 2>/dev/null); then
+              return 1
             fi
-          else
-            # Ignore submodule pointer/checkout drift here; it is repaired by
-            # submodule update below. Refuse only actual local edits.
-            if ! super_status=$(timeout 120 git -C "$src" status --porcelain --ignore-submodules=all); then
-              echo "opencode-config-sync: git status failed for $src" >&2
-              update_failed=1
-            elif [ -n "$super_status" ]; then
-              echo "opencode-config-sync: local changes in $src; refusing to update" >&2
-              update_failed=1
-            fi
-            if [ "$update_failed" -eq 0 ]; then
-              if ! sub_status=$(timeout 120 git -C "$src" submodule foreach --quiet --recursive \
-                'git status --porcelain --untracked-files=no' 2>/dev/null); then
-                echo "opencode-config-sync: submodule status failed for $src" >&2
-                update_failed=1
-              elif [ -n "$sub_status" ]; then
-                echo "opencode-config-sync: local changes in a submodule of $src; refusing to update" >&2
-                update_failed=1
-              fi
-            fi
-            if [ "$update_failed" -eq 0 ]; then
-              before=$(timeout 120 git -C "$src" rev-parse HEAD 2>/dev/null || true)
-              if timeout 120 git -C "$src" fetch --prune \
-                && timeout 120 git -C "$src" merge --ff-only "origin/$branch" \
-                && timeout 120 git -C "$src" submodule update --init --recursive; then
-                after=$(timeout 120 git -C "$src" rev-parse HEAD 2>/dev/null || true)
-                if [ -z "$before" ] || [ "$before" != "$after" ]; then
-                  need_start=1
-                fi
-              else
-                echo "opencode-config-sync: could not update $src from origin/$branch; using existing checkout" >&2
-                update_failed=1
-              fi
+            if ! printf '%s\n' "$sub_status" | while IFS= read -r line; do
+              case "$line" in -*) exit 1 ;; esac
+            done; then
+              return 1
             fi
           fi
-        fi
+          return 0
+        }
 
-        # Recover using any usable checkout even when a remote update failed.
-        if [ ! -d "$src" ] || { [ "$src" = "$dest/repo" ] && [ ! -d "$src/.git" ]; }; then
-          echo "opencode-config-sync: no usable config source" >&2
-          exit 1
-        fi
-
-        config_link="${serviceHome}/.config/opencode/opencode.json"
-        if [ "$(readlink "$config_link" 2>/dev/null || true)" != "$src/config.json" ]; then
-          need_start=1
-        fi
-
-        if [ "$need_start" -eq 0 ]; then
-          if ! /run/current-system/sw/bin/systemctl is-active --quiet opencode-config.service \
-            || ! /run/current-system/sw/bin/systemctl is-active --quiet opencode-serve.service; then
+        recover_or_restart() {
+          local force="''${1:-0}"
+          local need_start=0
+          local config_link="${serviceHome}/.config/opencode/opencode.json"
+          if [ "$force" -eq 1 ]; then
+            need_start=1
+          elif [ "$(readlink "$config_link" 2>/dev/null || true)" != "$src/config.json" ]; then
             need_start=1
           fi
+          if [ "$need_start" -eq 0 ]; then
+            if ! /run/current-system/sw/bin/systemctl is-active --quiet opencode-config.service \
+              || ! /run/current-system/sw/bin/systemctl is-active --quiet opencode-serve.service; then
+              need_start=1
+            fi
+          fi
+          if [ "$need_start" -eq 1 ]; then
+            /run/wrappers/bin/sudo -n /run/current-system/sw/bin/systemctl \
+              restart opencode-config.service opencode-serve.service
+          fi
+        }
+
+        check_clean() {
+          local super_status="" sub_status=""
+          if ! super_status=$(timeout 60 git -C "$src" status --porcelain --ignore-submodules=all); then
+            echo "opencode-config-sync: git status failed for $src" >&2
+            return 1
+          fi
+          if [ -n "$super_status" ]; then
+            echo "opencode-config-sync: local changes in $src; refusing to update" >&2
+            return 1
+          fi
+          if ! sub_status=$(timeout 60 git -C "$src" submodule foreach --quiet --recursive \
+            'git status --porcelain --untracked-files=no' 2>/dev/null); then
+            echo "opencode-config-sync: submodule status failed for $src" >&2
+            return 1
+          fi
+          if [ -n "$sub_status" ]; then
+            echo "opencode-config-sync: local changes in a submodule of $src; refusing to update" >&2
+            return 1
+          fi
+          return 0
+        }
+
+        update_repo() {
+          local before="" after=""
+          before=$(timeout 60 git -C "$src" rev-parse HEAD 2>/dev/null || true)
+          if timeout 60 git -C "$src" fetch --prune \
+            && timeout 60 git -C "$src" merge --ff-only "origin/$branch" \
+            && timeout 60 git -C "$src" submodule update --init --recursive; then
+            after=$(timeout 60 git -C "$src" rev-parse HEAD 2>/dev/null || true)
+            if [ -z "$before" ] || [ "$before" != "$after" ]; then
+              update_changed=1
+            fi
+            return 0
+          fi
+          return 1
+        }
+
+        if [ -d "$project" ] && checkout_ready "$project"; then
+          src="$project"
+          recover_or_restart
+          exit 0
         fi
 
-        if [ "$need_start" -eq 1 ]; then
-          /run/wrappers/bin/sudo -n /run/current-system/sw/bin/systemctl \
-            restart opencode-config.service opencode-serve.service
+        fallback="$dest/repo"
+        if [ -d "$fallback/.git" ] && checkout_ready "$fallback"; then
+          src="$fallback"
+          # Recover from the known-good checkout before remote work can hit
+          # the unit timeout and kill the unit before OpenCode starts.
+          recover_or_restart
+          if ! check_clean; then
+            update_failed=1
+          elif ! update_repo; then
+            echo "opencode-config-sync: could not update $src from origin/$branch; using existing checkout" >&2
+            update_failed=1
+          elif [ "$update_changed" -eq 1 ]; then
+            if ! checkout_ready "$src"; then
+              echo "opencode-config-sync: updated checkout is incomplete" >&2
+              update_failed=1
+            else
+              recover_or_restart 1
+            fi
+          fi
+          if [ "$update_failed" -ne 0 ]; then
+            exit 1
+          fi
+          exit 0
         fi
 
-        if [ "$update_failed" -ne 0 ]; then
+        # No known-good checkout yet. Prepare the fallback and only make it
+        # eligible for recovery after config and required submodules are ready.
+        src="$fallback"
+        if [ ! -d "$src/.git" ]; then
+          mkdir -p "$dest"
+          if ! timeout 120 git clone --recurse-submodules \
+            --branch "$branch" \
+            ${lib.escapeShellArg cfg.configRepo} "$src"; then
+            echo "opencode-config-sync: config clone failed for $src" >&2
+            exit 1
+          fi
+        else
+          if ! check_clean; then
+            exit 1
+          fi
+          if ! timeout 60 git -C "$src" fetch --prune \
+            || ! timeout 60 git -C "$src" merge --ff-only "origin/$branch" \
+            || ! timeout 60 git -C "$src" submodule update --init --recursive; then
+            echo "opencode-config-sync: could not prepare $src" >&2
+            exit 1
+          fi
+        fi
+
+        if ! checkout_ready "$src"; then
+          echo "opencode-config-sync: config checkout is incomplete at $src" >&2
           exit 1
         fi
+        recover_or_restart
+        exit 0
       '';
     };
 
