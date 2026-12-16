@@ -161,6 +161,7 @@ in
         dest="${serviceHome}/.config/opencode"
         project=/projects/opencode/master
         src=""
+        update_failed=0
         need_start=0
 
         if [ -d "$project" ]; then
@@ -169,38 +170,54 @@ in
           src="$dest/repo"
           if [ ! -d "$src/.git" ]; then
             mkdir -p "$dest"
-            timeout 120 git clone --recurse-submodules \
+            if timeout 120 git clone --recurse-submodules \
               --branch "$branch" \
-              ${lib.escapeShellArg cfg.configRepo} "$src"
-            need_start=1
+              ${lib.escapeShellArg cfg.configRepo} "$src"; then
+              need_start=1
+            else
+              echo "opencode-config-sync: config clone failed for $src" >&2
+              update_failed=1
+            fi
           else
             # Ignore submodule pointer/checkout drift here; it is repaired by
             # submodule update below. Refuse only actual local edits.
-            if [ -n "$(timeout 120 git -C "$src" status --porcelain --ignore-submodules=all)" ]; then
+            if ! super_status=$(timeout 120 git -C "$src" status --porcelain --ignore-submodules=all); then
+              echo "opencode-config-sync: git status failed for $src" >&2
+              update_failed=1
+            elif [ -n "$super_status" ]; then
               echo "opencode-config-sync: local changes in $src; refusing to update" >&2
-              exit 1
+              update_failed=1
             fi
-            if [ -n "$(timeout 120 git -C "$src" submodule foreach --quiet --recursive \
-              'git status --porcelain --untracked-files=no' 2>/dev/null)" ]; then
-              echo "opencode-config-sync: local changes in a submodule of $src; refusing to update" >&2
-              exit 1
+            if [ "$update_failed" -eq 0 ]; then
+              if ! sub_status=$(timeout 120 git -C "$src" submodule foreach --quiet --recursive \
+                'git status --porcelain --untracked-files=no' 2>/dev/null); then
+                echo "opencode-config-sync: submodule status failed for $src" >&2
+                update_failed=1
+              elif [ -n "$sub_status" ]; then
+                echo "opencode-config-sync: local changes in a submodule of $src; refusing to update" >&2
+                update_failed=1
+              fi
             fi
-            before=$(git -C "$src" rev-parse HEAD)
-            timeout 120 git -C "$src" fetch --prune
-            if ! timeout 120 git -C "$src" merge --ff-only "origin/$branch"; then
-              echo "opencode-config-sync: cannot fast-forward $src to origin/$branch; resolve divergence manually" >&2
-              exit 1
-            fi
-            timeout 120 git -C "$src" submodule update --init --recursive
-            after=$(git -C "$src" rev-parse HEAD)
-            if [ "$before" != "$after" ]; then
-              need_start=1
+            if [ "$update_failed" -eq 0 ]; then
+              before=$(timeout 120 git -C "$src" rev-parse HEAD 2>/dev/null || true)
+              if timeout 120 git -C "$src" fetch --prune \
+                && timeout 120 git -C "$src" merge --ff-only "origin/$branch" \
+                && timeout 120 git -C "$src" submodule update --init --recursive; then
+                after=$(timeout 120 git -C "$src" rev-parse HEAD 2>/dev/null || true)
+                if [ -z "$before" ] || [ "$before" != "$after" ]; then
+                  need_start=1
+                fi
+              else
+                echo "opencode-config-sync: could not update $src from origin/$branch; using existing checkout" >&2
+                update_failed=1
+              fi
             fi
           fi
         fi
 
-        if [ ! -d "$src" ]; then
-          echo "opencode-config-sync: no config source at $src" >&2
+        # Recover using any usable checkout even when a remote update failed.
+        if [ ! -d "$src" ] || { [ "$src" = "$dest/repo" ] && [ ! -d "$src/.git" ]; }; then
+          echo "opencode-config-sync: no usable config source" >&2
           exit 1
         fi
 
@@ -219,6 +236,10 @@ in
         if [ "$need_start" -eq 1 ]; then
           /run/wrappers/bin/sudo -n /run/current-system/sw/bin/systemctl \
             restart opencode-config.service opencode-serve.service
+        fi
+
+        if [ "$update_failed" -ne 0 ]; then
+          exit 1
         fi
       '';
     };
