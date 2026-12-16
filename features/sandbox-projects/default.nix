@@ -493,15 +493,6 @@ in
       script = "exec ${refreshScript} enroll";
     };
 
-    systemd.timers.sandbox-projects-refresh = {
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnBootSec = "5min";
-        OnCalendar = "hourly";
-        Unit = "sandbox-projects-refresh.service";
-      };
-    };
-
     # Stable path for core.sshCommand in the Home Manager git settings and for
     # the OpenCode config clone.
     environment.systemPackages = [ gitSshWrapper ];
