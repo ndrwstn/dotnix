@@ -163,11 +163,13 @@ in
           exit 0
         fi
         src="$dest/repo"
+        need_start=0
         if [ ! -d "$src/.git" ]; then
           mkdir -p "$dest"
           timeout 120 git clone --recurse-submodules \
             --branch ${lib.escapeShellArg cfg.configBranch} \
             ${lib.escapeShellArg cfg.configRepo} "$src"
+          need_start=1
         else
           timeout 120 git -C "$src" fetch --prune
           timeout 120 git -C "$src" submodule update --init --recursive
@@ -175,6 +177,10 @@ in
         if [ ! -d "$src/.git" ]; then
           echo "opencode-config-sync: no config repository at $src" >&2
           exit 1
+        fi
+        if [ "$need_start" -eq 1 ]; then
+          /run/wrappers/bin/sudo -n /run/current-system/sw/bin/systemctl \
+            restart opencode-config.service opencode-serve.service
         fi
       '';
     };
