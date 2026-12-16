@@ -60,8 +60,8 @@ in
   # Per-sandbox secrets, consumed by the per-sandbox NixOS configurations and
   # decrypted with the sandbox's cloud-init-provisioned host key.
   "sandbox/opencode-epinephrine.age".publicKeys =
-    allUsers ++ activeMachines ++ [ epinephrineSandbox ];
+    allUsers ++ [ epinephrineSandbox ];
   "sandbox/opencode-aldosterone.age".publicKeys =
-    allUsers ++ activeMachines ++ [ aldosteroneSandbox ];
+    allUsers ++ [ aldosteroneSandbox ];
 
 }

@@ -1,10 +1,9 @@
 # Provision projects into a sandbox from the decrypted per-sandbox age secret.
 #
 # Each project is a bare repo at <path>/repo.git with one worktree per default
-# branch (<path>/master, <path>/dev, ...) that exists upstream. Agents create
-# additional worktrees with plain `git worktree add`. Provisioned worktrees
-# track their origin/<branch>; the refresh service refreshes remote-tracking
-# refs but never moves a local branch or a worktree.
+# branch (<path>/master, <path>/dev, ...) that exists upstream. Enrollment is
+# explicit and create-only: it creates missing repos/worktrees and leaves
+# existing checkouts alone. Updates are left to explicit Git CLI commands.
 #
 # The agenix-decrypted sandbox bundle is the project and deploy-key authority.
 # The service installs managed SSH keys and writes /run/sandbox/git-ssh-map;
@@ -249,11 +248,10 @@ let
     mv -f "$managed_file.tmp" "$managed_file"
   '';
 
-  refreshScript = pkgs.writeShellScript "sandbox-projects-refresh" ''
+  enrollScript = pkgs.writeShellScript "sandbox-projects-enroll" ''
     set -eu
     umask 077
     export GIT_TERMINAL_PROMPT=0
-    mode="''${1:-refresh}"
     host=$(cat ${lib.escapeShellArg cfg.hostnameFile})
     host=$(printf '%s' "$host" | cut -d. -f1)
     status_file=${lib.escapeShellArg cfg.statusFile}
@@ -268,7 +266,7 @@ let
     secret=${lib.escapeShellArg cfg.secretFile}
     if [ ! -r "$secret" ]; then
       record_failure "missing decrypted sandbox secret for $host"
-      echo "sandbox-projects-refresh: missing sandbox secret for host '$host'" >&2
+      echo "sandbox-projects-enroll: missing sandbox secret for host '$host'" >&2
       exit 1
     fi
     if ! jq -e --arg host "$host" '
@@ -281,37 +279,48 @@ let
         ((.branches // ["master", "dev"]) | type == "array"))
     ' "$secret" >/dev/null; then
       record_failure "invalid project manifest for $host"
-      echo "sandbox-projects-refresh: invalid project manifest for host '$host'" >&2
+      echo "sandbox-projects-enroll: invalid project manifest for host '$host'" >&2
       exit 1
     fi
 
-    provision_branch() {
+    create_branch() {
       local branch="$1"
-      local wt="$project_root/''${branch}"
-      if [ ! -e "$wt/.git" ]; then
-        if run_git -C "$repo_dir" show-ref --verify --quiet "refs/heads/''${branch}"; then
-          run_git -C "$repo_dir" worktree add "$wt" "''${branch}" \
-            || { echo "sandbox-projects: worktree add failed for ''${project_name}:''${branch}" >&2; record_failure "worktree add failed for ''${project_name}:''${branch}"; }
-        elif run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/''${branch}"; then
-          run_git -C "$repo_dir" worktree add -b "''${branch}" "$wt" "origin/''${branch}" \
-            || { echo "sandbox-projects: worktree add failed for ''${project_name}:''${branch}" >&2; record_failure "worktree add failed for ''${project_name}:''${branch}"; }
-        else
-          echo "sandbox-projects: branch ''${branch} not found for ''${project_name}; skipping" >&2
-        fi
-      fi
-
+      local wt="$project_root/$branch"
       if [ -e "$wt/.git" ]; then
-        # `clone --bare` materializes every remote head as a local branch, so
-        # the worktree is created from a branch that records no upstream. Point
-        # it at its origin counterpart so status, pull, and push work.
-        if [ -z "$(run_git -C "$repo_dir" config --get "branch.''${branch}.remote")" ] \
-          && run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/''${branch}"; then
-          run_git -C "$repo_dir" branch --set-upstream-to="origin/''${branch}" "''${branch}" \
-            || { echo "sandbox-projects: could not set upstream for ''${project_name}:''${branch}" >&2; record_failure "could not set upstream for ''${project_name}:''${branch}"; }
+        return 0
+      fi
+      if [ ! -d "$repo_dir" ]; then
+        return 0
+      fi
+      if run_git -C "$repo_dir" show-ref --verify --quiet "refs/heads/$branch"; then
+        if ! run_git -C "$repo_dir" worktree add "$wt" "$branch"; then
+          echo "sandbox-projects-enroll: worktree add failed for $project_name:$branch" >&2
+          record_failure "worktree add failed for $project_name:$branch"
+          return 0
         fi
-
-        run_git -C "$wt" submodule update --init --recursive \
-          || { echo "sandbox-projects: submodule update failed for ''${project_name}:''${branch}" >&2; record_failure "submodule update failed for ''${project_name}:''${branch}"; }
+      elif run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+        if ! run_git -C "$repo_dir" worktree add -b "$branch" "$wt" "origin/$branch"; then
+          echo "sandbox-projects-enroll: worktree add failed for $project_name:$branch" >&2
+          record_failure "worktree add failed for $project_name:$branch"
+          return 0
+        fi
+      else
+        echo "sandbox-projects-enroll: branch $branch not found for $project_name; skipping" >&2
+        return 0
+      fi
+      if [ -e "$wt/.git" ]; then
+        if [ -z "$(run_git -C "$repo_dir" config --get "branch.$branch.remote")" ] \
+          && run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+          run_git -C "$repo_dir" branch --set-upstream-to="origin/$branch" "$branch" \
+            || {
+              echo "sandbox-projects-enroll: could not set upstream for $project_name:$branch" >&2
+              record_failure "could not set upstream for $project_name:$branch"
+            }
+        fi
+        if ! run_git -C "$wt" submodule update --init --recursive; then
+          echo "sandbox-projects-enroll: submodule update failed for $project_name:$branch" >&2
+          record_failure "submodule update failed for $project_name:$branch"
+        fi
       fi
     }
 
@@ -320,53 +329,43 @@ let
       project_repo=$(printf '%s' "$project_json" | jq -r '.repo')
       project_root=$(printf '%s' "$project_json" | jq -r '.path')
       repo_dir="$project_root/repo.git"
+      newly_cloned=0
 
       if [ ! -d "$repo_dir" ]; then
-        echo "sandbox-projects: cloning bare ''${project_name}"
-        GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"} \
-          run_git clone --bare "$project_repo" "$repo_dir" \
-          || { echo "sandbox-projects: bare clone failed for ''${project_name}" >&2; record_failure "bare clone failed for ''${project_name}"; }
-      fi
-
-      if [ ! -d "$repo_dir" ]; then
-        record_failure "missing repository for ''${project_name}"
+        echo "sandbox-projects-enroll: cloning bare $project_name"
+        if GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"} \
+          run_git clone --bare "$project_repo" "$repo_dir"; then
+          newly_cloned=1
+        else
+          echo "sandbox-projects-enroll: bare clone failed for $project_name" >&2
+          record_failure "bare clone failed for $project_name"
+        fi
       fi
 
       if [ -d "$repo_dir" ]; then
-        existing_repo=$(run_git -C "$repo_dir" remote get-url origin 2>/dev/null || true)
-        if [ "$existing_repo" != "$project_repo" ]; then
-          echo "sandbox-projects: origin mismatch for ''${project_name}: existing '$existing_repo' != manifest '$project_repo'" >&2
-          record_failure "origin mismatch for ''${project_name}"
-          continue
+        if [ "$newly_cloned" -eq 1 ]; then
+          if ! run_git -C "$repo_dir" config core.sshCommand ${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"}; then
+            record_failure "could not configure core.sshCommand for $project_name"
+          fi
+          if ! run_git -C "$repo_dir" config --replace-all remote.origin.fetch \
+            '+refs/heads/*:refs/remotes/origin/*'; then
+            record_failure "could not configure fetch refspec for $project_name"
+          fi
         fi
-        run_git -C "$repo_dir" config core.sshCommand ${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"}
-
-        # `clone --bare` records no fetch refspec, so the repo has no origin/*
-        # refs and nothing can track an upstream. Install the standard layout so
-        # `git fetch` maintains remote-tracking branches.
-        run_git -C "$repo_dir" config --replace-all remote.origin.fetch \
-          '+refs/heads/*:refs/remotes/origin/*'
-
-        # Refresh origin/*. A fetch only moves remote-tracking refs; it never
-        # moves a local branch or a worktree.
-        run_git -C "$repo_dir" fetch origin --prune \
-          || { echo "sandbox-projects: fetch failed for ''${project_name}" >&2; record_failure "fetch failed for ''${project_name}"; }
-
         while IFS= read -r branch; do
           [ -n "$branch" ] || continue
-          provision_branch "$branch"
+          create_branch "$branch"
         done < <(printf '%s' "$project_json" | jq -r '(.branches // ["master", "dev"])[]')
+      else
+        record_failure "missing repository for $project_name"
       fi
     done < <(jq -c '.projects[]' "$secret")
 
     if [ -s "$status_file" ]; then
-      echo "sandbox-projects-refresh: completed with errors; see $status_file" >&2
-      if [ "$mode" = "enroll" ]; then
-        exit 1
-      fi
-    else
-      printf 'ok\n' > "$status_file"
+      echo "sandbox-projects-enroll: completed with errors; see $status_file" >&2
+      exit 1
     fi
+    printf 'ok\n' > "$status_file"
   '';
 in
 {
@@ -408,7 +407,7 @@ in
     statusFile = lib.mkOption {
       type = lib.types.str;
       default = "/run/sandbox/projects-status";
-      description = "Runtime status file recording project refresh failures; 'ok' on full success.";
+      description = "Runtime status file recording enrollment failures; 'ok' on full success.";
     };
 
     managedKeysFile = lib.mkOption {
@@ -463,23 +462,8 @@ in
       '';
     };
 
-    systemd.services.sandbox-projects-refresh = {
-      description = "Refresh sandbox project worktrees and submodules";
-      after = [ "network-online.target" "sandbox-projects.service" ];
-      wants = [ "network-online.target" "sandbox-projects.service" ];
-      path = [ pkgs.git pkgs.openssh pkgs.coreutils pkgs.gawk pkgs.gnused pkgs.jq gitSshWrapper ];
-      serviceConfig = {
-        Type = "oneshot";
-        User = cfg.user;
-        Group = cfg.group;
-        WorkingDirectory = "/projects";
-        TimeoutStartSec = "180";
-      };
-      script = "exec ${refreshScript} refresh";
-    };
-
     systemd.services.sandbox-projects-enroll = {
-      description = "Initial sandbox project enrollment";
+      description = "Create missing sandbox project repositories and worktrees";
       after = [ "network-online.target" "sandbox-projects.service" ];
       wants = [ "network-online.target" "sandbox-projects.service" ];
       path = [ pkgs.git pkgs.openssh pkgs.coreutils pkgs.gawk pkgs.gnused pkgs.jq gitSshWrapper ];
@@ -490,7 +474,7 @@ in
         WorkingDirectory = "/projects";
         TimeoutStartSec = "240";
       };
-      script = "exec ${refreshScript} enroll";
+      script = "exec ${enrollScript}";
     };
 
     # Stable path for core.sshCommand in the Home Manager git settings and for
