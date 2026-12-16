@@ -290,6 +290,39 @@ let
     fi
     git_ssh=${lib.escapeShellArg gitSshCommand}
 
+    validate_destination() {
+      local label="$1"
+      local dest="$2"
+      local resolved=""
+      case "$dest" in
+        /projects/*) ;;
+        *)
+          echo "sandbox-projects-enroll: invalid $label for $project_name: must be under /projects" >&2
+          record_failure "invalid $label for $project_name; must resolve under /projects"
+          return 1
+          ;;
+      esac
+      resolved=$(realpath -m -- "$dest" 2>/dev/null || true)
+      case "$resolved" in
+        /projects/*) return 0 ;;
+      esac
+      echo "sandbox-projects-enroll: invalid $label for $project_name: resolves outside /projects" >&2
+      record_failure "invalid $label for $project_name; must resolve under /projects"
+      return 1
+    }
+
+    # Validate every checkout destination before any project write or clone.
+    while IFS= read -r project_json; do
+      project_name=$(printf '%s' "$project_json" | jq -r '.name')
+      project_root=$(printf '%s' "$project_json" | jq -r '.path')
+      validate_destination "project path" "$project_root" || exit 1
+      validate_destination "bare repository path" "$project_root/repo.git" || exit 1
+      while IFS= read -r branch; do
+        [ -n "$branch" ] || continue
+        validate_destination "worktree path for $branch" "$project_root/$branch" || exit 1
+      done < <(printf '%s' "$project_json" | jq -r '(.branches // ["master", "dev"])[]')
+    done < <(jq -c '.projects[]' "$secret")
+
     submodules_complete() {
       local dir="$1" status=""
       status=$(run_git -C "$dir" submodule status --recursive 2>/dev/null) || return 1
@@ -479,23 +512,16 @@ let
           fi
           seed_tracking_refs
         else
-          origin_urls=$(run_git -C "$repo_dir" config --local --get-all remote.origin.url 2>/dev/null || true)
           origin_total=0
           origin_matching=0
-          while IFS= read -r origin_url; do
-            [ -n "$origin_url" ] || continue
+          while IFS= read -r -d "" origin_url; do
             origin_total=$((origin_total + 1))
-            if [ "$origin_url" = "$project_repo" ]; then
+            if [ -n "$origin_url" ] && [ "$origin_url" = "$project_repo" ]; then
               origin_matching=$((origin_matching + 1))
             fi
-          done <<< "$origin_urls"
+          done < <(run_git -C "$repo_dir" config --local --null --get-all remote.origin.url 2>/dev/null || true)
           if [ "$origin_total" -ne 1 ] || [ "$origin_matching" -ne 1 ]; then
-            echo "sandbox-projects-enroll: origin mismatch for $project_name: expected exactly one local remote.origin.url '$project_repo'; configured:" >&2
-            if [ -n "$origin_urls" ]; then
-              printf '%s\n' "$origin_urls" >&2
-            else
-              echo "  (none)" >&2
-            fi
+            echo "sandbox-projects-enroll: origin mismatch for $project_name: expected exactly one nonempty local remote.origin.url matching the manifest" >&2
             record_failure "origin mismatch for $project_name"
             continue
           fi
