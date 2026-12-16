@@ -143,6 +143,13 @@ let
           host_part="''${host_part#*@}"
           path_part="''${rest#*/}"
           ;;
+        *@\[*\]:*)
+          rest="''${repo#*@}"
+          path_part="''${rest#*\]:}"
+          host_part="''${rest%:*}"
+          host_part="''${host_part#\[}"
+          host_part="''${host_part%\]}"
+          ;;
         *@*:*)
           host_part="''${repo#*@}"
           host_part="''${host_part%%:*}"
@@ -179,44 +186,67 @@ let
       printf '%s/%s\n' "$host_part" "$path_part"
     }
 
-    map=${lib.escapeShellArg sshMapFile}
-    map_tmp="$map.tmp"
-    : > "$map_tmp"
-
-    managed_file=${lib.escapeShellArg cfg.managedKeysFile}
-    old_keys=""
-    if [ -r "$managed_file" ]; then
-      old_keys=$(cat "$managed_file")
-    fi
+    staging=$(mktemp -d "$keydir/.sandbox-staging.XXXXXX")
+    trap 'rm -rf "$staging"' EXIT
+    map_stage="$staging/git-ssh-map"
+    : > "$map_stage"
     new_keys=""
 
     for name in $(jq -r '.deploy_keys | keys[]' "$secret"); do
       generic="''${name#"$host"-}"
+      case "$generic" in
+        ""|*/*|.|..)
+          echo "sandbox-projects: invalid deploy key filename for '$name'" >&2
+          exit 1
+          ;;
+      esac
+      if [ -e "$staging/$generic" ]; then
+        echo "sandbox-projects: duplicate deploy key filename '$generic'" >&2
+        exit 1
+      fi
       jq -er --arg key "$name" \
-        '.deploy_keys[$key].private_key | select(type == "string")' "$secret" > "$keydir/$generic"
-      chmod 600 "$keydir/$generic"
+        '.deploy_keys[$key].private_key | select(type == "string")' "$secret" > "$staging/$generic"
+      chmod 600 "$staging/$generic"
+      if ! ${pkgs.openssh}/bin/ssh-keygen -y -P "" -f "$staging/$generic" >/dev/null 2>&1; then
+        echo "sandbox-projects: invalid private key for deploy key '$name'" >&2
+        exit 1
+      fi
       new_keys="$new_keys $generic"
       repo=$(jq -r --arg key "$name" '.deploy_keys[$key].repo // empty' "$secret")
       if ! map_key=$(normalize_repo "$repo"); then
         echo "sandbox-projects: invalid repository '$repo' for deploy key '$name'" >&2
         exit 1
       fi
-      printf '%s %s\n' "$map_key" "$generic" >> "$map_tmp"
+      printf '%s %s\n' "$map_key" "$generic" >> "$map_stage"
     done
 
+    map=${lib.escapeShellArg sshMapFile}
+    map_tmp="$map.tmp"
+    managed_file=${lib.escapeShellArg cfg.managedKeysFile}
+    old_keys=""
+    if [ -r "$managed_file" ]; then
+      old_keys=$(cat "$managed_file")
+    fi
+
+    # Everything staged and validated; now replace live state.
+    for generic in $new_keys; do
+      mv -f "$staging/$generic" "$keydir/$generic"
+    done
     for old in $old_keys; do
       case " $new_keys " in
         *" $old "*) ;;
         *) rm -f "$keydir/$old" ;;
       esac
     done
+    cp "$map_stage" "$map_tmp"
     if [ -n "$new_keys" ]; then
-      printf '%s\n' "$new_keys" > "$managed_file"
+      printf '%s\n' "$new_keys" > "$managed_file.tmp"
     else
-      : > "$managed_file"
+      : > "$managed_file.tmp"
     fi
-    chmod 600 "$managed_file"
-    mv "$map_tmp" "$map"
+    chmod 600 "$managed_file.tmp"
+    mv -f "$map_tmp" "$map"
+    mv -f "$managed_file.tmp" "$managed_file"
   '';
 
   refreshScript = pkgs.writeShellScript "sandbox-projects-refresh" ''
@@ -303,6 +333,12 @@ let
       fi
 
       if [ -d "$repo_dir" ]; then
+        existing_repo=$(run_git -C "$repo_dir" remote get-url origin 2>/dev/null || true)
+        if [ "$existing_repo" != "$project_repo" ]; then
+          echo "sandbox-projects: origin mismatch for ''${project_name}: existing '$existing_repo' != manifest '$project_repo'" >&2
+          record_failure "origin mismatch for ''${project_name}"
+          continue
+        fi
         run_git -C "$repo_dir" config core.sshCommand ${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"}
 
         # `clone --bare` records no fetch refspec, so the repo has no origin/*
@@ -401,7 +437,7 @@ in
       wants = [ "network-online.target" "cloud-final.service" ];
       restartTriggers =
         lib.optional (cfg.secretSourceFile != null) cfg.secretSourceFile;
-      path = [ pkgs.coreutils pkgs.jq gitSshWrapper ];
+      path = [ pkgs.coreutils pkgs.jq pkgs.openssh gitSshWrapper ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
