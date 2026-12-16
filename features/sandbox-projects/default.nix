@@ -265,6 +265,9 @@ let
     record_failure() {
       printf '%s\n' "$1" >> "$status_file"
     }
+    shq() {
+      printf '%q' "$1"
+    }
     run_git() {
       ${pkgs.coreutils}/bin/timeout 60 ${pkgs.git}/bin/git "$@"
     }
@@ -282,7 +285,10 @@ let
         (.name | type == "string") and
         (.repo | type == "string") and
         (.path | type == "string") and
-        ((.branches // ["master", "dev"]) | type == "array"))
+        ((.branches // ["master", "dev"]) |
+          (type == "array") and
+          all(.[]; (type == "string") and (length > 0)))
+      )
     ' "$secret" >/dev/null; then
       record_failure "invalid project manifest for $host"
       echo "sandbox-projects-enroll: invalid project manifest for host '$host'" >&2
@@ -290,7 +296,9 @@ let
     fi
     git_ssh=${lib.escapeShellArg gitSshCommand}
 
-    validate_destination() {
+    declare -A seen_destinations=()
+
+    reserve_destination() {
       local label="$1"
       local dest="$2"
       local resolved=""
@@ -304,23 +312,38 @@ let
       esac
       resolved=$(realpath -m -- "$dest" 2>/dev/null || true)
       case "$resolved" in
-        /projects/*) return 0 ;;
+        /projects/*) ;;
+        *)
+          echo "sandbox-projects-enroll: invalid $label for $project_name: resolves outside /projects" >&2
+          record_failure "invalid $label for $project_name; must resolve under /projects"
+          return 1
+          ;;
       esac
-      echo "sandbox-projects-enroll: invalid $label for $project_name: resolves outside /projects" >&2
-      record_failure "invalid $label for $project_name; must resolve under /projects"
-      return 1
+      if [ -n "''${seen_destinations[$resolved]+set}" ]; then
+        echo "sandbox-projects-enroll: duplicate $label for $project_name: collides with ''${seen_destinations[$resolved]}" >&2
+        record_failure "duplicate $label for $project_name"
+        return 1
+      fi
+      seen_destinations["$resolved"]="$label"
+      return 0
     }
 
-    # Validate every checkout destination before any project write or clone.
+    # Validate branch names and every checkout destination before any write.
     while IFS= read -r project_json; do
       project_name=$(printf '%s' "$project_json" | jq -r '.name')
       project_root=$(printf '%s' "$project_json" | jq -r '.path')
-      validate_destination "project path" "$project_root" || exit 1
-      validate_destination "bare repository path" "$project_root/repo.git" || exit 1
-      while IFS= read -r branch; do
-        [ -n "$branch" ] || continue
-        validate_destination "worktree path for $branch" "$project_root/$branch" || exit 1
-      done < <(printf '%s' "$project_json" | jq -r '(.branches // ["master", "dev"])[]')
+      while IFS= read -r -d "" branch; do
+        if ! run_git check-ref-format --branch "$branch" >/dev/null 2>&1; then
+          echo "sandbox-projects-enroll: invalid branch name for $project_name" >&2
+          record_failure "invalid branch name for $project_name"
+          exit 1
+        fi
+      done < <(printf '%s' "$project_json" | jq -j '(.branches // ["master", "dev"])[] | . + "\u0000"')
+      reserve_destination "project path" "$project_root" || exit 1
+      reserve_destination "bare repository path" "$project_root/repo.git" || exit 1
+      while IFS= read -r -d "" branch; do
+        reserve_destination "worktree path for $branch" "$project_root/$branch" || exit 1
+      done < <(printf '%s' "$project_json" | jq -j '(.branches // ["master", "dev"])[] | . + "\u0000"')
     done < <(jq -c '.projects[]' "$secret")
 
     submodules_complete() {
@@ -343,8 +366,13 @@ let
       local expected_ref="refs/remotes/$expected"
       local upstream_ref=""
       local has_origin_ref=0
-      local repair="git -C $repo_dir branch --set-upstream-to=$expected_ref $branch"
-      local repair_fetch="git -C $repo_dir fetch origin && $repair"
+      local q_repo="" q_branch="" q_set_upstream=""
+      local repair="" repair_fetch=""
+      q_repo=$(shq "$repo_dir")
+      q_branch=$(shq "$branch")
+      q_set_upstream=$(shq "--set-upstream-to=$expected_ref")
+      repair="git -C $q_repo branch $q_set_upstream $q_branch"
+      repair_fetch="git -C $q_repo fetch origin && $repair"
       upstream_ref=$(run_git -C "$repo_dir" rev-parse --symbolic-full-name "$branch@{upstream}" 2>/dev/null || true)
       if run_git -C "$repo_dir" show-ref --verify --quiet "$expected_ref"; then
         has_origin_ref=1
@@ -374,6 +402,9 @@ let
       local wt="$project_root/$branch"
       local expected_common="" wt_common=""
       local expected_head="refs/heads/$branch" head_ref=""
+      local q_wt="" q_branch=""
+      q_wt=$(shq "$wt")
+      q_branch=$(shq "$branch")
       expected_common=$(readlink -f "$repo_dir" 2>/dev/null || true)
       wt_common=$(run_git -C "$wt" rev-parse --git-common-dir 2>/dev/null || true)
       case "$wt_common" in
@@ -390,17 +421,17 @@ let
       head_ref=$(run_git -C "$wt" symbolic-ref --quiet HEAD 2>/dev/null || true)
       if [ "$head_ref" != "$expected_head" ]; then
         if [ -n "$head_ref" ]; then
-          echo "sandbox-projects-enroll: worktree $project_name:$branch is on '$head_ref', expected '$expected_head'; run: git -C $wt switch $branch" >&2
-          record_failure "worktree $project_name:$branch is on $head_ref, expected $expected_head; repair: git -C $wt switch $branch"
+          echo "sandbox-projects-enroll: worktree $project_name:$branch is on '$head_ref', expected '$expected_head'; run: git -C $q_wt switch $q_branch" >&2
+          record_failure "worktree $project_name:$branch is on $head_ref, expected $expected_head; repair: git -C $q_wt switch $q_branch"
         else
-          echo "sandbox-projects-enroll: worktree $project_name:$branch has a detached HEAD, expected '$expected_head'; run: git -C $wt switch $branch" >&2
-          record_failure "worktree $project_name:$branch has a detached HEAD, expected $expected_head; repair: git -C $wt switch $branch"
+          echo "sandbox-projects-enroll: worktree $project_name:$branch has a detached HEAD, expected '$expected_head'; run: git -C $q_wt switch $q_branch" >&2
+          record_failure "worktree $project_name:$branch has a detached HEAD, expected $expected_head; repair: git -C $q_wt switch $q_branch"
         fi
         return 0
       fi
       if ! submodules_complete "$wt"; then
-        echo "sandbox-projects-enroll: incomplete worktree for $project_name:$branch; run: git -C $wt submodule update --init --recursive" >&2
-        record_failure "incomplete worktree for $project_name:$branch; repair: git -C $wt submodule update --init --recursive"
+        echo "sandbox-projects-enroll: incomplete worktree for $project_name:$branch; run: git -C $q_wt submodule update --init --recursive" >&2
+        record_failure "incomplete worktree for $project_name:$branch; repair: git -C $q_wt submodule update --init --recursive"
       fi
       check_branch_tracking "$branch"
     }
@@ -431,16 +462,22 @@ let
 
     check_repo_ssh_command() {
       local existing=""
+      local q_repo="" q_git_ssh=""
+      q_repo=$(shq "$repo_dir")
+      q_git_ssh=$(shq "$git_ssh")
       existing=$(run_git -C "$repo_dir" config --get core.sshCommand 2>/dev/null || true)
       if [ -n "$existing" ] && [ "$existing" != "$git_ssh" ]; then
-        echo "sandbox-projects-enroll: $project_name has stale core.sshCommand '$existing'; run: git -C $repo_dir config core.sshCommand $git_ssh" >&2
-        record_failure "stale core.sshCommand for $project_name; repair: git -C $repo_dir config core.sshCommand $git_ssh"
+        echo "sandbox-projects-enroll: $project_name has stale core.sshCommand '$existing'; run: git -C $q_repo config core.sshCommand $q_git_ssh" >&2
+        record_failure "stale core.sshCommand for $project_name; repair: git -C $q_repo config core.sshCommand $q_git_ssh"
       fi
     }
 
     create_branch() {
       local branch="$1"
       local wt="$project_root/$branch"
+      local q_wt="" q_branch=""
+      q_wt=$(shq "$wt")
+      q_branch=$(shq "$branch")
       if [ -e "$wt/.git" ]; then
         check_existing_worktree "$branch"
         return 0
@@ -477,8 +514,8 @@ let
           echo "sandbox-projects-enroll: submodule update failed for $project_name:$branch" >&2
           record_failure "submodule update failed for $project_name:$branch"
         elif ! submodules_complete "$wt"; then
-          echo "sandbox-projects-enroll: incomplete worktree for $project_name:$branch; run: git -C $wt submodule update --init --recursive" >&2
-          record_failure "incomplete worktree for $project_name:$branch; repair: git -C $wt submodule update --init --recursive"
+          echo "sandbox-projects-enroll: incomplete worktree for $project_name:$branch; run: git -C $q_wt submodule update --init --recursive" >&2
+          record_failure "incomplete worktree for $project_name:$branch; repair: git -C $q_wt submodule update --init --recursive"
         fi
       fi
     }
@@ -527,10 +564,10 @@ let
           fi
           check_repo_ssh_command
         fi
-        while IFS= read -r branch; do
+        while IFS= read -r -d "" branch; do
           [ -n "$branch" ] || continue
           create_branch "$branch"
-        done < <(printf '%s' "$project_json" | jq -r '(.branches // ["master", "dev"])[]')
+        done < <(printf '%s' "$project_json" | jq -j '(.branches // ["master", "dev"])[] | . + "\u0000"')
       else
         record_failure "missing repository for $project_name"
       fi
