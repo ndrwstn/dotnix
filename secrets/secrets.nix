@@ -12,6 +12,10 @@ let
   svalbard = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHsbGccaMJhs8CjjRaLR+fdDowttD22ecETFsgjhT+if svalbard";
   naphthalene = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCw9FcJ7NSULj4LBgNAOKY1mJz/EontZB3oFPWDBI4ea8ZPR+9t6bC8+z1w+cximOKONDmWtP2ou0BDS6n8FO0YkZbp90n9VpWavvzlgCdY72Hxv/JyJaVDokeDxFXnqSwro8SH8LfovSEI+hVLq+83WaTV609H5HgJqaqoC3Q3Di242bTRwGOZqT2VvcGIwiTVsOl88y89RnGccS5jQc7Ai2/8RenY5MXW0RL6jQCsCOZTFUdlVCYPmUeD7y1feasKOr9D1AwVuqu9Pd9Vzt397uMuOiwH5oSVsuXsvhTJgtiC7TX8tsmJvMOCaioT6aKyBjTjhSYmCQpOlxUd6gbl3MENGAknb12rcG3O20KRVFu44O+vYr2UU/A1S+9r38pmHVbPgevmCw7PPgoXSErAWXgUEr3ySxlAYzb6SvshCYjMh1N6DPCsJgKgsBqTGVs+mRk1iwp7NgW6/9seC3/lU8rbtUMul/1wJscvj43CRb7/erMe/PtPXTtVlj3ctxmDNIhGCUyRLxCMA4z2znVd/7Nnmx5dNGcc3IhDQnGb4edoik7IF9rfLI36uD76HTNDWJZkE7dvK4vZeRbtwDeo8fIQUmn9D3IwAlcAFZWi/uFTfBIXV9LSwFSM/7HWnoItudvxHogD7uOKwtRdAKEjFnHu6kW6hFtOlA9lNF4pdQ== naphthalene";
 
+  # Per-sandbox cloud-init/bootstrap host public keys.
+  epinephrineSandbox = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPsVQDFtrwxPA0cuKnDgl4y57OwOBU4Uh/M1AOz1m6lt epinephrine";
+  aldosteroneSandbox = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMglDKA8Siboz4G4OQEd2BfTlrhzF4x3bzZwK4utZjOu aldosterone";
+
   # Key groups for active machines
   allUsers = [ austin ];
   activeMachines = [ monaco silver plutonium siberia molybdenum svalbard ];
@@ -52,5 +56,12 @@ in
 
   # Shared Cachix upload token for x86_64-linux machines.
   "cachix.age".publicKeys = allUsers ++ [ molybdenum siberia silver naphthalene ];
+
+  # Per-sandbox secrets, consumed by the per-sandbox NixOS configurations and
+  # decrypted with the sandbox's cloud-init-provisioned host key.
+  "sandbox/opencode-epinephrine.age".publicKeys =
+    allUsers ++ activeMachines ++ [ epinephrineSandbox ];
+  "sandbox/opencode-aldosterone.age".publicKeys =
+    allUsers ++ activeMachines ++ [ aldosteroneSandbox ];
 
 }

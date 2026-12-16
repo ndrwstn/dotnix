@@ -280,9 +280,9 @@ let
   # Computed Values
   # ============================================================================
 
-  # Sandbox VMs use the Monaco machine key. Keep the names in sync with
-  # sandbox/inventory.jsonc; add future Linux client keys to the sandbox
-  # template when Rex for Linux is available.
+  # Sandbox VMs use the Monaco machine key. Keep the names in sync with the
+  # sandbox machine configurations; add future Linux client keys when Rex for
+  # Linux is available.
   sandboxSshSettings = {
     User = "austin";
     IdentityAgent = "~/.ssh/rbw-agent.sock";

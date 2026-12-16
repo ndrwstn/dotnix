@@ -94,8 +94,8 @@ in
         This VM uses a tmpfs root filesystem and starts with a fresh root at boot.
         Durable mounts: /nix, /persist, /projects.
         Preserve only:
-          /etc/ssh/ssh_host_*_key
-          /etc/age/identity.key
+          /persist/etc/ssh/ssh_host_*_key
+          /persist/sandbox/
           /var/lib/nixos
           /home/austin/.ssh
           /home/austin/.local/share/opencode
