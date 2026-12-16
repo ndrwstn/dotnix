@@ -157,27 +157,53 @@ in
       };
       script = ''
         set -eu
+        branch=${lib.escapeShellArg cfg.configBranch}
         dest="${serviceHome}/.config/opencode"
         project=/projects/opencode/master
-        if [ -d "$project" ]; then
-          exit 0
-        fi
-        src="$dest/repo"
+        src=""
         need_start=0
-        if [ ! -d "$src/.git" ]; then
-          mkdir -p "$dest"
-          timeout 120 git clone --recurse-submodules \
-            --branch ${lib.escapeShellArg cfg.configBranch} \
-            ${lib.escapeShellArg cfg.configRepo} "$src"
-          need_start=1
+
+        if [ -d "$project" ]; then
+          src="$project"
         else
-          timeout 120 git -C "$src" fetch --prune
-          timeout 120 git -C "$src" submodule update --init --recursive
+          src="$dest/repo"
+          if [ ! -d "$src/.git" ]; then
+            mkdir -p "$dest"
+            timeout 120 git clone --recurse-submodules \
+              --branch "$branch" \
+              ${lib.escapeShellArg cfg.configRepo} "$src"
+            need_start=1
+          else
+            if [ -n "$(timeout 120 git -C "$src" status --porcelain)" ]; then
+              echo "opencode-config-sync: local changes in $src; refusing to update" >&2
+              exit 1
+            fi
+            before=$(git -C "$src" rev-parse HEAD)
+            timeout 120 git -C "$src" fetch --prune
+            if ! timeout 120 git -C "$src" merge --ff-only "origin/$branch"; then
+              echo "opencode-config-sync: cannot fast-forward $src to origin/$branch; resolve divergence manually" >&2
+              exit 1
+            fi
+            timeout 120 git -C "$src" submodule update --init --recursive
+            after=$(git -C "$src" rev-parse HEAD)
+            if [ "$before" != "$after" ]; then
+              need_start=1
+            fi
+          fi
         fi
-        if [ ! -d "$src/.git" ]; then
-          echo "opencode-config-sync: no config repository at $src" >&2
+
+        if [ ! -d "$src" ]; then
+          echo "opencode-config-sync: no config source at $src" >&2
           exit 1
         fi
+
+        if [ "$need_start" -eq 0 ]; then
+          if ! /run/current-system/sw/bin/systemctl is-active --quiet opencode-config.service \
+            || ! /run/current-system/sw/bin/systemctl is-active --quiet opencode-serve.service; then
+            need_start=1
+          fi
+        fi
+
         if [ "$need_start" -eq 1 ]; then
           /run/wrappers/bin/sudo -n /run/current-system/sw/bin/systemctl \
             restart opencode-config.service opencode-serve.service

@@ -20,6 +20,7 @@
   sandbox.provision = {
     enable = true;
     secretFile = config.age.secrets."opencode-sandbox".path;
+    secretSourceFile = ../../secrets/sandbox/opencode-aldosterone.age;
   };
 
   features.opencode.user = "austin";
