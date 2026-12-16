@@ -72,12 +72,34 @@ let
       done
       host="''${host#*@}"
       host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
-      if [ -n "$port" ] && [[ "$host" != *:* ]]; then
-        host="$host:$port"
-      fi
       if [ -z "$host" ]; then
         echo "git-ssh: cannot parse destination host" >&2
         exit 1
+      fi
+      ipv6=0
+      case "$host" in
+        \[*\])
+          host="''${host#\[}"
+          host="''${host%\]}"
+          ipv6=1
+          ;;
+        *:*:*)
+          ipv6=1
+          ;;
+      esac
+      if [ "$ipv6" -eq 1 ]; then
+        host="[$host]"
+      fi
+      if [ -n "$port" ]; then
+        case "$host" in
+          \[*\])
+            host="$host:$port"
+            ;;
+          *:*) ;;
+          *)
+            host="$host:$port"
+            ;;
+        esac
       fi
       map=${lib.escapeShellArg sshMapFile}
       if [ ! -r "$map" ]; then
@@ -102,18 +124,18 @@ let
 
     if ! jq -e --arg host "$host" '
       .name == $host and
-      (.deploy_keys | type == "object" and length > 0) and
+      (.deploy_keys | type == "object") and
       all(.deploy_keys[];
         (.private_key | type == "string" and length > 0) and
         (.repo | type == "string" and length > 0)) and
       (.projects | type == "array")
     ' "$secret" >/dev/null; then
-      echo "sandbox-projects: invalid or empty credentials for host '$host'" >&2
+      echo "sandbox-projects: invalid credentials for host '$host'" >&2
       exit 1
     fi
 
     normalize_repo() {
-      local repo="$1" host_part path_part rest
+      local repo="$1" host_part path_part rest port_part
       case "$repo" in
         ssh://*)
           rest="''${repo#ssh://}"
@@ -136,6 +158,22 @@ let
           ;;
       esac
       host_part=$(printf '%s' "$host_part" | tr '[:upper:]' '[:lower:]')
+      case "$host_part" in
+        \[*\]:*)
+          port_part="''${host_part##*\]:}"
+          host_part="''${host_part#\[}"
+          host_part="''${host_part%%\]:*}"
+          host_part="[$host_part]:$port_part"
+          ;;
+        \[*\])
+          host_part="''${host_part#\[}"
+          host_part="''${host_part%\]}"
+          host_part="[$host_part]"
+          ;;
+        *:*:*)
+          host_part="[$host_part]"
+          ;;
+      esac
       path_part="''${path_part#/}"
       path_part="''${path_part%.git}"
       printf '%s/%s\n' "$host_part" "$path_part"
@@ -172,7 +210,11 @@ let
         *) rm -f "$keydir/$old" ;;
       esac
     done
-    printf '%s\n' "$new_keys" > "$managed_file"
+    if [ -n "$new_keys" ]; then
+      printf '%s\n' "$new_keys" > "$managed_file"
+    else
+      : > "$managed_file"
+    fi
     chmod 600 "$managed_file"
     mv "$map_tmp" "$map"
   '';
