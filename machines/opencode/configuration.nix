@@ -113,7 +113,6 @@ in
   imports = [
     (modulesPath + "/profiles/qemu-guest.nix")
     (modulesPath + "/virtualisation/proxmox-image.nix")
-    ./secrets.nix
   ];
 
   nixpkgs.overlays = [ parallelImageBuildOverlay ];
@@ -190,6 +189,7 @@ in
     "d /projects 2770 austin projects -"
     "d /persist 0750 root root -"
     "d /persist/etc/ssh 0755 root root -"
+    "d /persist/sandbox 0700 austin users -"
   ];
 
   users.groups.projects = { };
@@ -208,7 +208,6 @@ in
   # Keep the Rex personal server alive while the agent is logged out; the
   # interactive OpenCode TUI and the OpenCode server share Austin's state.
   users.users.austin.linger = true;
-  features.opencode.user = "austin";
 
   # Sandbox clients: Monaco and the iOS devices. Add Linux clients here when
   # Rex for Linux is available.
@@ -222,20 +221,14 @@ in
   services.openssh = {
     enable = true;
     openFirewall = false;
-    # Host keys live on the durable disk so they survive reboots. sshd-keygen
-    # creates them there on first boot.
+    # Cloud-init installs the per-clone ed25519 host key into /persist before
+    # sshd starts. Disable host-key generation so a failed bootstrap cannot
+    # silently create a different host identity.
+    generateHostKeys = false;
     hostKeys = [
       {
         type = "ed25519";
         path = "/persist/etc/ssh/ssh_host_ed25519_key";
-      }
-      {
-        type = "rsa";
-        path = "/persist/etc/ssh/ssh_host_rsa_key";
-      }
-      {
-        type = "ecdsa";
-        path = "/persist/etc/ssh/ssh_host_ecdsa_key";
       }
     ];
     settings = {
@@ -342,15 +335,6 @@ in
     home.file.".local/bin/rex".source =
       "${config.programs.rex.package}/bin/rex";
   });
-
-  # Hostname-keyed provisioning. sandbox/hosts.nix maps the CloudInit
-  # hostname to its projects; the key material is selected from the decrypted
-  # sandbox secret by the same hostname at boot. There is no controller step.
-  sandbox.provision = {
-    enable = true;
-    keySecretFile = "/etc/sandbox/secrets.age";
-    hosts = import ../../sandbox/hosts.nix;
-  };
 
   system.stateVersion = "26.05";
 }
