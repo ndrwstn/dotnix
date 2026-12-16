@@ -173,11 +173,14 @@ in
       '';
     };
 
+    # Fallback config checkout is pull-only and disposable. User edits belong
+    # in the editable /projects/opencode/master worktree. This unit is invoked
+    # during provisioning/repair; there is no automatic sync timer.
     systemd.services.opencode-config-sync = {
-      description = "Fetch or update the fallback OpenCode config repository";
+      description = "Fetch or update the disposable fallback OpenCode config repository";
       after = [ "network-online.target" "sandbox-projects.service" ];
       wants = [ "network-online.target" ];
-      path = [ pkgs.git pkgs.openssh pkgs.coreutils ];
+      path = [ pkgs.git pkgs.openssh pkgs.coreutils pkgs.curl ];
       environment = {
         GIT_SSH_COMMAND = "/run/current-system/sw/bin/git-ssh";
         GIT_TERMINAL_PROMPT = "0";
@@ -193,7 +196,10 @@ in
         branch=${lib.escapeShellArg cfg.configBranch}
         dest="${serviceHome}/.config/opencode"
         project=/projects/opencode/master
+        gens="$dest/repo.generations"
         src=""
+        new_gen=""
+        previous_repo=""
         update_failed=0
         stage_dir=""
         cleanup() {
@@ -225,63 +231,142 @@ in
           fi
         }
 
+        wait_opencode_ready() {
+          local i=0 code=""
+          while [ "$i" -lt 20 ]; do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              --max-time 2 http://127.0.0.1:4096/ 2>/dev/null || true)
+            if [ -n "$code" ] && [ "$code" != "000" ]; then
+              return 0
+            fi
+            i=$((i + 1))
+            sleep 1
+          done
+          return 1
+        }
+
         check_clean() {
-          local super_status="" sub_status=""
-          if ! super_status=$(timeout 60 git -C "$src" status --porcelain --ignore-submodules=all); then
+          local super_status="" sub_status="" current_branch="" local_branches="" stashes="" ahead=""
+          if ! current_branch=$(timeout 60 git -C "$src" symbolic-ref --quiet --short HEAD); then
+            echo "opencode-config-sync: fallback checkout is detached or not on a branch" >&2
+            return 1
+          fi
+          if [ "$current_branch" != "$branch" ]; then
+            echo "opencode-config-sync: fallback checkout is on '$current_branch', expected '$branch'" >&2
+            return 1
+          fi
+          if ! local_branches=$(timeout 60 git -C "$src" for-each-ref --format='%(refname:short)' refs/heads); then
+            echo "opencode-config-sync: could not inspect local branches for $src" >&2
+            return 1
+          fi
+          if [ "$local_branches" != "$branch" ]; then
+            echo "opencode-config-sync: fallback checkout has local branches; use $project for edits" >&2
+            return 1
+          fi
+          if ! stashes=$(timeout 60 git -C "$src" stash list); then
+            echo "opencode-config-sync: could not inspect stashes for $src" >&2
+            return 1
+          fi
+          if [ -n "$stashes" ]; then
+            echo "opencode-config-sync: fallback checkout has stashes; use $project for edits" >&2
+            return 1
+          fi
+          if ! ahead=$(timeout 60 git -C "$src" rev-list --count "origin/$branch..HEAD"); then
+            echo "opencode-config-sync: could not inspect local commits for $src" >&2
+            return 1
+          fi
+          if [ "$ahead" -ne 0 ]; then
+            echo "opencode-config-sync: fallback checkout has local commits; use $project for edits" >&2
+            return 1
+          fi
+          if ! super_status=$(timeout 60 git -C "$src" status --porcelain --ignore-submodules=all --untracked-files=all); then
             echo "opencode-config-sync: git status failed for $src" >&2
             return 1
           fi
           if [ -n "$super_status" ]; then
-            echo "opencode-config-sync: local changes in $src; refusing to update" >&2
+            echo "opencode-config-sync: fallback checkout has local files; use $project for edits" >&2
             return 1
           fi
           if ! sub_status=$(timeout 60 git -C "$src" submodule foreach --quiet --recursive \
-            'git status --porcelain --untracked-files=no' 2>/dev/null); then
+            'git status --porcelain --untracked-files=all' 2>/dev/null); then
             echo "opencode-config-sync: submodule status failed for $src" >&2
             return 1
           fi
           if [ -n "$sub_status" ]; then
-            echo "opencode-config-sync: local changes in a submodule of $src; refusing to update" >&2
+            echo "opencode-config-sync: fallback checkout has local submodule changes; use $project for edits" >&2
             return 1
           fi
           return 0
         }
 
-        prepare_fallback() {
-          local new="" old=""
-          mkdir -p "$dest"
-          stage_dir=$(mktemp -d "$dest/.config-staging.XXXXXX")
-          new="$stage_dir/repo"
+        stage_fallback() {
+          local gen=""
+          mkdir -p "$dest" "$gens"
+          gen=$(mktemp -d "$gens/staging.XXXXXX")
+          stage_dir="$gen"
           if ! timeout 120 git clone --recurse-submodules --branch "$branch" \
-            ${lib.escapeShellArg cfg.configRepo} "$new"; then
+            ${lib.escapeShellArg cfg.configRepo} "$gen"; then
             echo "opencode-config-sync: config clone failed" >&2
             return 1
           fi
-          if ! checkout_ready "$new"; then
+          if ! checkout_ready "$gen"; then
             echo "opencode-config-sync: cloned config checkout is incomplete" >&2
             return 1
           fi
-          if [ -e "$src" ]; then
-            old="$stage_dir/old"
-            if ! mv "$src" "$old" || ! mv "$new" "$src"; then
-              if [ ! -e "$src" ] && [ -e "$old" ]; then
-                if ! mv "$old" "$src"; then
-                  echo "opencode-config-sync: failed to restore previous checkout from $old" >&2
-                  stage_dir=""
-                  return 1
-                fi
-              fi
-              echo "opencode-config-sync: failed to publish new config checkout" >&2
+          new_gen="$gen"
+          stage_dir=""
+          return 0
+        }
+
+        publish_fallback() {
+          local old_target="" legacy=""
+          if [ -L "$dest/repo" ]; then
+            old_target=$(readlink -f "$dest/repo" 2>/dev/null || true)
+          elif [ -d "$dest/repo" ]; then
+            legacy="$gens/legacy.$(date +%s).$$"
+            if ! mv "$dest/repo" "$legacy"; then
+              echo "opencode-config-sync: could not preserve legacy fallback checkout" >&2
               return 1
             fi
-          else
-            if ! mv "$new" "$src"; then
-              echo "opencode-config-sync: failed to publish config checkout" >&2
-              return 1
+            old_target="$legacy"
+          fi
+          if ! ln -sfn "$new_gen" "$dest/repo.next" \
+            || ! mv -Tf "$dest/repo.next" "$dest/repo"; then
+            rm -f "$dest/repo.next"
+            if [ -n "$legacy" ] && [ ! -e "$dest/repo" ] && [ -d "$legacy" ]; then
+              mv "$legacy" "$dest/repo" 2>/dev/null || true
+            fi
+            echo "opencode-config-sync: failed to atomically publish fallback checkout" >&2
+            return 1
+          fi
+          previous_repo="$old_target"
+          stage_dir=""
+          return 0
+        }
+
+        rollback_fallback() {
+          if [ -n "$previous_repo" ] && [ -e "$previous_repo" ]; then
+            if ln -sfn "$previous_repo" "$dest/repo.next" \
+              && mv -Tf "$dest/repo.next" "$dest/repo"; then
+              rm -rf "$new_gen"
+              new_gen=""
+              recover_or_restart 1 || true
+              return 0
             fi
           fi
-          rm -rf "$stage_dir"
-          stage_dir=""
+          return 1
+        }
+
+        cleanup_generations() {
+          local current=""
+          current=$(readlink -f "$dest/repo" 2>/dev/null || true)
+          [ -n "$current" ] || return 0
+          for d in "$gens"/*; do
+            [ -e "$d" ] || continue
+            if [ "$d" != "$current" ]; then
+              rm -rf "$d"
+            fi
+          done
           return 0
         }
 
@@ -296,12 +381,23 @@ in
             update_failed=1
           else
             before=$(timeout 60 git -C "$src" rev-parse HEAD 2>/dev/null || true)
-            if ! prepare_fallback; then
+            if ! stage_fallback; then
               update_failed=1
             else
-              after=$(timeout 60 git -C "$src" rev-parse HEAD 2>/dev/null || true)
-              if [ -z "$before" ] || [ "$before" != "$after" ]; then
-                recover_or_restart 1
+              after=$(timeout 60 git -C "$new_gen" rev-parse HEAD 2>/dev/null || true)
+              if [ -n "$before" ] && [ "$before" = "$after" ]; then
+                rm -rf "$new_gen"
+                new_gen=""
+              elif ! publish_fallback; then
+                rm -rf "$new_gen"
+                new_gen=""
+                update_failed=1
+              elif recover_or_restart 1 && wait_opencode_ready; then
+                cleanup_generations
+              else
+                echo "opencode-config-sync: new config failed readiness; restoring previous generation" >&2
+                rollback_fallback
+                update_failed=1
               fi
             fi
           fi
@@ -314,26 +410,29 @@ in
         # No ready checkout yet: stage a fresh fallback and only recover after
         # the new checkout and its submodules validate.
         src="$dest/repo"
-        if [ -d "$src/.git" ]; then
-          if ! check_clean; then
-            exit 1
+        if [ -e "$src" ] || [ -L "$src" ]; then
+          if [ -L "$src" ] || [ -d "$src/.git" ]; then
+            if ! check_clean; then
+              exit 1
+            fi
           fi
         fi
-        if ! prepare_fallback; then
+        if ! stage_fallback; then
           exit 1
         fi
-        recover_or_restart 1
+        if ! publish_fallback; then
+          rm -rf "$new_gen"
+          new_gen=""
+          exit 1
+        fi
+        if ! recover_or_restart 1 || ! wait_opencode_ready; then
+          echo "opencode-config-sync: new config failed readiness; restoring previous generation if present" >&2
+          rollback_fallback
+          exit 1
+        fi
+        cleanup_generations
         exit 0
       '';
-    };
-
-    systemd.timers.opencode-config-sync = {
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnBootSec = "5min";
-        OnCalendar = "hourly";
-        Unit = "opencode-config-sync.service";
-      };
     };
 
     systemd.services.opencode-serve = {
