@@ -7,6 +7,44 @@ let
   serviceHome =
     if serviceUser == "opencode" then "/var/lib/opencode" else "/home/${serviceUser}";
   createOpenCodeUser = serviceUser == "opencode";
+  configSourceSelector = ''
+    checkout_ready() {
+      local dir="$1" sub_status=""
+      [ -d "$dir" ] || return 1
+      [ -f "$dir/config.json" ] || return 1
+      [ -f "$dir/instructions.md" ] || return 1
+      [ -f "$dir/cli.json" ] || return 1
+      [ -d "$dir/agents" ] || return 1
+      [ -d "$dir/skills" ] || return 1
+      [ -d "$dir/themes" ] || return 1
+      if [ -e "$dir/.git" ]; then
+        if ! sub_status=$(timeout 20 git -C "$dir" submodule status --recursive 2>/dev/null); then
+          return 1
+        fi
+        if ! printf '%s\n' "$sub_status" | while IFS= read -r line; do
+          [ -n "$line" ] || continue
+          case "$line" in
+            " "*) ;;
+            *) exit 1 ;;
+          esac
+        done; then
+          return 1
+        fi
+      fi
+      return 0
+    }
+
+    select_config_source() {
+      local dest="$1" project="$2"
+      if [ -d "$project" ] && checkout_ready "$project"; then
+        printf '%s\n' "$project"
+      elif [ -d "$dest/repo/.git" ] && checkout_ready "$dest/repo"; then
+        printf '%s\n' "$dest/repo"
+      else
+        return 1
+      fi
+    }
+  '';
 in
 {
   options.features.opencode = {
@@ -106,8 +144,7 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" "sandbox-projects.service" ];
       wants = [ "network-online.target" ];
-      requires = [ "sandbox-projects.service" ];
-      path = [ pkgs.coreutils ];
+      path = [ pkgs.coreutils pkgs.git ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -118,12 +155,9 @@ in
         set -eu
         dest="${serviceHome}/.config/opencode"
         project=/projects/opencode/master
-        if [ -d "$project" ]; then
-          src="$project"
-        elif [ -d "$dest/repo/.git" ]; then
-          src="$dest/repo"
-        else
-          echo "opencode-config: no local config source; run opencode-config-sync" >&2
+        ${configSourceSelector}
+        if ! src=$(select_config_source "$dest" "$project"); then
+          echo "opencode-config: no ready local config source; run opencode-config-sync" >&2
           exit 1
         fi
         mkdir -p "$dest"
@@ -143,7 +177,6 @@ in
       description = "Fetch or update the fallback OpenCode config repository";
       after = [ "network-online.target" "sandbox-projects.service" ];
       wants = [ "network-online.target" ];
-      requires = [ "sandbox-projects.service" ];
       path = [ pkgs.git pkgs.openssh pkgs.coreutils ];
       environment = {
         GIT_SSH_COMMAND = "/run/current-system/sw/bin/git-ssh";
@@ -162,29 +195,14 @@ in
         project=/projects/opencode/master
         src=""
         update_failed=0
-        update_changed=0
-
-        checkout_ready() {
-          local dir="$1" sub_status=""
-          [ -d "$dir" ] || return 1
-          [ -f "$dir/config.json" ] || return 1
-          [ -f "$dir/instructions.md" ] || return 1
-          [ -f "$dir/cli.json" ] || return 1
-          [ -d "$dir/agents" ] || return 1
-          [ -d "$dir/skills" ] || return 1
-          [ -d "$dir/themes" ] || return 1
-          if [ -e "$dir/.git" ]; then
-            if ! sub_status=$(timeout 20 git -C "$dir" submodule status --recursive 2>/dev/null); then
-              return 1
-            fi
-            if ! printf '%s\n' "$sub_status" | while IFS= read -r line; do
-              case "$line" in -*) exit 1 ;; esac
-            done; then
-              return 1
-            fi
+        stage_dir=""
+        cleanup() {
+          if [ -n "$stage_dir" ]; then
+            rm -rf "$stage_dir"
           fi
-          return 0
         }
+        trap cleanup EXIT
+        ${configSourceSelector}
 
         recover_or_restart() {
           local force="''${1:-0}"
@@ -229,44 +247,62 @@ in
           return 0
         }
 
-        update_repo() {
-          local before="" after=""
-          before=$(timeout 60 git -C "$src" rev-parse HEAD 2>/dev/null || true)
-          if timeout 60 git -C "$src" fetch --prune \
-            && timeout 60 git -C "$src" merge --ff-only "origin/$branch" \
-            && timeout 60 git -C "$src" submodule update --init --recursive; then
-            after=$(timeout 60 git -C "$src" rev-parse HEAD 2>/dev/null || true)
-            if [ -z "$before" ] || [ "$before" != "$after" ]; then
-              update_changed=1
-            fi
-            return 0
+        prepare_fallback() {
+          local new="" old=""
+          mkdir -p "$dest"
+          stage_dir=$(mktemp -d "$dest/.config-staging.XXXXXX")
+          new="$stage_dir/repo"
+          if ! timeout 120 git clone --recurse-submodules --branch "$branch" \
+            ${lib.escapeShellArg cfg.configRepo} "$new"; then
+            echo "opencode-config-sync: config clone failed" >&2
+            return 1
           fi
-          return 1
+          if ! checkout_ready "$new"; then
+            echo "opencode-config-sync: cloned config checkout is incomplete" >&2
+            return 1
+          fi
+          if [ -e "$src" ]; then
+            old="$stage_dir/old"
+            if ! mv "$src" "$old" || ! mv "$new" "$src"; then
+              if [ ! -e "$src" ] && [ -e "$old" ]; then
+                if ! mv "$old" "$src"; then
+                  echo "opencode-config-sync: failed to restore previous checkout from $old" >&2
+                  stage_dir=""
+                  return 1
+                fi
+              fi
+              echo "opencode-config-sync: failed to publish new config checkout" >&2
+              return 1
+            fi
+          else
+            if ! mv "$new" "$src"; then
+              echo "opencode-config-sync: failed to publish config checkout" >&2
+              return 1
+            fi
+          fi
+          rm -rf "$stage_dir"
+          stage_dir=""
+          return 0
         }
 
-        if [ -d "$project" ] && checkout_ready "$project"; then
-          src="$project"
-          recover_or_restart
-          exit 0
-        fi
-
-        fallback="$dest/repo"
-        if [ -d "$fallback/.git" ] && checkout_ready "$fallback"; then
-          src="$fallback"
-          # Recover from the known-good checkout before remote work can hit
-          # the unit timeout and kill the unit before OpenCode starts.
+        if src="$(select_config_source "$dest" "$project")"; then
+          if [ "$src" = "$project" ]; then
+            recover_or_restart
+            exit 0
+          fi
+          # Known-good fallback: recover first, then stage a fresh checkout.
           recover_or_restart
           if ! check_clean; then
             update_failed=1
-          elif ! update_repo; then
-            echo "opencode-config-sync: could not update $src from origin/$branch; using existing checkout" >&2
-            update_failed=1
-          elif [ "$update_changed" -eq 1 ]; then
-            if ! checkout_ready "$src"; then
-              echo "opencode-config-sync: updated checkout is incomplete" >&2
+          else
+            before=$(timeout 60 git -C "$src" rev-parse HEAD 2>/dev/null || true)
+            if ! prepare_fallback; then
               update_failed=1
             else
-              recover_or_restart 1
+              after=$(timeout 60 git -C "$src" rev-parse HEAD 2>/dev/null || true)
+              if [ -z "$before" ] || [ "$before" != "$after" ]; then
+                recover_or_restart 1
+              fi
             fi
           fi
           if [ "$update_failed" -ne 0 ]; then
@@ -275,34 +311,18 @@ in
           exit 0
         fi
 
-        # No known-good checkout yet. Prepare the fallback and only make it
-        # eligible for recovery after config and required submodules are ready.
-        src="$fallback"
-        if [ ! -d "$src/.git" ]; then
-          mkdir -p "$dest"
-          if ! timeout 120 git clone --recurse-submodules \
-            --branch "$branch" \
-            ${lib.escapeShellArg cfg.configRepo} "$src"; then
-            echo "opencode-config-sync: config clone failed for $src" >&2
-            exit 1
-          fi
-        else
+        # No ready checkout yet: stage a fresh fallback and only recover after
+        # the new checkout and its submodules validate.
+        src="$dest/repo"
+        if [ -d "$src/.git" ]; then
           if ! check_clean; then
             exit 1
           fi
-          if ! timeout 60 git -C "$src" fetch --prune \
-            || ! timeout 60 git -C "$src" merge --ff-only "origin/$branch" \
-            || ! timeout 60 git -C "$src" submodule update --init --recursive; then
-            echo "opencode-config-sync: could not prepare $src" >&2
-            exit 1
-          fi
         fi
-
-        if ! checkout_ready "$src"; then
-          echo "opencode-config-sync: config checkout is incomplete at $src" >&2
+        if ! prepare_fallback; then
           exit 1
         fi
-        recover_or_restart
+        recover_or_restart 1
         exit 0
       '';
     };
