@@ -307,23 +307,24 @@ let
     check_branch_tracking() {
       local branch="$1"
       local expected="origin/$branch"
-      local upstream=""
+      local expected_ref="refs/remotes/$expected"
+      local upstream_ref=""
       local has_origin_ref=0
-      local repair="git -C $repo_dir branch --set-upstream-to=$expected $branch"
+      local repair="git -C $repo_dir branch --set-upstream-to=$expected_ref $branch"
       local repair_fetch="git -C $repo_dir fetch origin && $repair"
-      upstream=$(run_git -C "$repo_dir" rev-parse --abbrev-ref --symbolic-full-name "$branch@{upstream}" 2>/dev/null || true)
-      if run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/$expected"; then
+      upstream_ref=$(run_git -C "$repo_dir" rev-parse --symbolic-full-name "$branch@{upstream}" 2>/dev/null || true)
+      if run_git -C "$repo_dir" show-ref --verify --quiet "$expected_ref"; then
         has_origin_ref=1
       fi
-      if [ "$upstream" = "$expected" ] && [ "$has_origin_ref" -eq 1 ]; then
+      if [ "$upstream_ref" = "$expected_ref" ] && [ "$has_origin_ref" -eq 1 ]; then
         return 0
       fi
-      if [ -n "$upstream" ] && [ "$upstream" != "$expected" ]; then
+      if [ -n "$upstream_ref" ] && [ "$upstream_ref" != "$expected_ref" ]; then
         if [ "$has_origin_ref" -eq 1 ]; then
-          echo "sandbox-projects-enroll: upstream for $project_name:$branch is '$upstream', expected '$expected'; run: $repair" >&2
+          echo "sandbox-projects-enroll: upstream for $project_name:$branch is '$upstream_ref', expected '$expected_ref'; run: $repair" >&2
           record_failure "upstream mismatch for $project_name:$branch; expected $expected; repair: $repair"
         else
-          echo "sandbox-projects-enroll: upstream for $project_name:$branch is '$upstream', expected '$expected', and $expected is missing; run: $repair_fetch" >&2
+          echo "sandbox-projects-enroll: upstream for $project_name:$branch is '$upstream_ref', expected '$expected_ref', and $expected_ref is missing; run: $repair_fetch" >&2
           record_failure "upstream mismatch for $project_name:$branch; expected $expected; repair: $repair_fetch"
         fi
       elif [ "$has_origin_ref" -eq 1 ]; then
@@ -338,6 +339,20 @@ let
     check_existing_worktree() {
       local branch="$1"
       local wt="$project_root/$branch"
+      local expected_common="" wt_common=""
+      expected_common=$(readlink -f "$repo_dir" 2>/dev/null || true)
+      wt_common=$(run_git -C "$wt" rev-parse --git-common-dir 2>/dev/null || true)
+      case "$wt_common" in
+        "") ;;
+        /*) ;;
+        *) wt_common="$wt/$wt_common" ;;
+      esac
+      wt_common=$(readlink -f "$wt_common" 2>/dev/null || true)
+      if [ -z "$wt_common" ] || [ "$wt_common" != "$expected_common" ]; then
+        echo "sandbox-projects-enroll: worktree $project_name:$branch uses git common dir '$wt_common', expected '$expected_common'; repair or replace the checkout explicitly" >&2
+        record_failure "worktree $project_name:$branch does not belong to $repo_dir; repair or replace the checkout explicitly"
+        return 0
+      fi
       if ! submodules_complete "$wt"; then
         echo "sandbox-projects-enroll: incomplete worktree for $project_name:$branch; run: git -C $wt submodule update --init --recursive" >&2
         record_failure "incomplete worktree for $project_name:$branch; repair: git -C $wt submodule update --init --recursive"
@@ -452,7 +467,7 @@ let
           fi
           seed_tracking_refs
         else
-          existing_repo=$(run_git -C "$repo_dir" remote get-url origin 2>/dev/null || true)
+          existing_repo=$(run_git -C "$repo_dir" config --local --get remote.origin.url 2>/dev/null || true)
           if [ "$existing_repo" != "$project_repo" ]; then
             echo "sandbox-projects-enroll: origin mismatch for $project_name: existing '$existing_repo' != manifest '$project_repo'" >&2
             record_failure "origin mismatch for $project_name"
