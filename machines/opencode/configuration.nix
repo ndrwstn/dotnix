@@ -187,12 +187,13 @@ in
 
   systemd.tmpfiles.rules = [
     "d /projects 2770 austin projects -"
-    "d /persist 0750 root root -"
+    "d /persist 0710 root projects -"
     "d /persist/etc/ssh 0755 root root -"
     "d /persist/sandbox 0700 austin users -"
   ];
 
   users.groups.projects = { };
+  users.users.austin.extraGroups = [ "projects" ];
 
   # The sandbox is disposable, so the agent may have passwordless sudo. The
   # VM boundary and the Proxmox template are the security controls, not
