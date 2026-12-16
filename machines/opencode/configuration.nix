@@ -2,6 +2,7 @@
 { config, lib, modulesPath, opencode, pkgs, ... }:
 
 let
+  cfg = config.opencodeTemplate;
   inherit (lib) mkDefault mkForce;
 
   # The NixOS disk-image builder runs its copy/mkfs phase inside QEMU. Enable
@@ -110,6 +111,16 @@ let
   };
 in
 {
+  options.opencodeTemplate.gitSshCommand = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    description = ''
+      Optional core.sshCommand override for the template's Home Manager git
+      configuration. Set this only on per-sandbox configurations that install
+      the sandbox git-ssh wrapper; the generic template leaves it unset.
+    '';
+  };
+
   imports = [
     (modulesPath + "/profiles/qemu-guest.nix")
     (modulesPath + "/virtualisation/proxmox-image.nix")
@@ -308,9 +319,9 @@ in
           # from a local default branch (instead of origin/<branch>) still get
           # pull/push tracking without an explicit `-u`.
           push.autoSetupRemote = true;
-          # Select the per-repo deploy key from the remote path. Installed by
-          # the sandbox-projects feature at this stable system path.
-          core.sshCommand = "/run/current-system/sw/bin/git-ssh";
+        } // lib.optionalAttrs (cfg.gitSshCommand != null) {
+          # Per-sandbox configs select their deploy key through git-ssh.
+          core.sshCommand = cfg.gitSshCommand;
         };
       };
       delta = {
