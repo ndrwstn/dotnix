@@ -122,9 +122,11 @@ it does not run Git commands, recursively delete paths, or replace non-symlink
 files. `opencode-config-provision.service` is an explicit action that creates
 a missing fallback config checkout atomically; it does not restart or activate
 services. `sandbox-projects-enroll.service` is an explicit create-only action
-that creates missing project repositories and worktrees; rerunning it leaves
-existing checkouts untouched. Subsequent repository updates are ordinary
-explicit Git CLI commands. Password application is the deliberate
+that creates missing project repositories and worktrees (seeding origin
+tracking refs on initial clone); rerunning it leaves existing checkouts
+untouched and reports incomplete worktrees or stale `core.sshCommand`
+overrides with explicit Git repair commands. Subsequent repository updates are
+ordinary explicit Git CLI commands. Password application is the deliberate
 `opencode-provision.service` bootstrap exception described above.
 
 The NixOS generation remains available across reboots because `/nix` and

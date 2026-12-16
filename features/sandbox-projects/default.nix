@@ -2,8 +2,10 @@
 #
 # Each project is a bare repo at <path>/repo.git with one worktree per default
 # branch (<path>/master, <path>/dev, ...) that exists upstream. Enrollment is
-# explicit and create-only: it creates missing repos/worktrees and leaves
-# existing checkouts alone. Updates are left to explicit Git CLI commands.
+# explicit and create-only: it creates missing repos/worktrees (seeding
+# origin/* tracking refs on initial clone), leaves existing checkouts alone,
+# and reports incomplete worktrees or stale SSH overrides for explicit Git
+# repair. Updates are left to explicit Git CLI commands.
 #
 # The agenix-decrypted sandbox bundle is the project and deploy-key authority.
 # The service installs managed SSH keys and writes /run/sandbox/git-ssh-map;
@@ -13,6 +15,9 @@
 
 let
   cfg = config.sandbox.provision;
+
+  # Stable system path installed by environment.systemPackages below.
+  gitSshCommand = "/run/current-system/sw/bin/git-ssh";
 
   # Runtime map written by the service: "host/owner/repo keyfile" per line.
   sshMapFile = "/run/sandbox/git-ssh-map";
@@ -282,11 +287,76 @@ let
       echo "sandbox-projects-enroll: invalid project manifest for host '$host'" >&2
       exit 1
     fi
+    git_ssh=${lib.escapeShellArg gitSshCommand}
+
+    submodules_complete() {
+      local dir="$1" status=""
+      status=$(run_git -C "$dir" submodule status --recursive 2>/dev/null) || return 1
+      if [ -n "$status" ]; then
+        printf '%s\n' "$status" | while IFS= read -r line; do
+          case "$line" in
+            " "*) ;;
+            *) exit 1 ;;
+          esac
+        done || return 1
+      fi
+      return 0
+    }
+
+    check_branch_tracking() {
+      local branch="$1"
+      if [ -n "$(run_git -C "$repo_dir" config --get "branch.$branch.remote" 2>/dev/null || true)" ]; then
+        return 0
+      fi
+      if run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+        echo "sandbox-projects-enroll: missing upstream for $project_name:$branch; run: git -C $repo_dir branch --set-upstream-to=origin/$branch $branch" >&2
+        record_failure "missing upstream for $project_name:$branch; repair: git -C $repo_dir branch --set-upstream-to=origin/$branch $branch"
+      else
+        echo "sandbox-projects-enroll: missing origin/$branch tracking ref for $project_name; run: git -C $repo_dir fetch origin && git -C $repo_dir branch --set-upstream-to=origin/$branch $branch" >&2
+        record_failure "missing origin/$branch tracking ref for $project_name; repair: git -C $repo_dir fetch origin && git -C $repo_dir branch --set-upstream-to=origin/$branch $branch"
+      fi
+    }
+
+    check_existing_worktree() {
+      local branch="$1"
+      local wt="$project_root/$branch"
+      if ! submodules_complete "$wt"; then
+        echo "sandbox-projects-enroll: incomplete worktree for $project_name:$branch; run: git -C $wt submodule update --init --recursive" >&2
+        record_failure "incomplete worktree for $project_name:$branch; repair: git -C $wt submodule update --init --recursive"
+      fi
+      check_branch_tracking "$branch"
+    }
+
+    seed_tracking_refs() {
+      local refs="" ref=""
+      if ! refs=$(run_git -C "$repo_dir" for-each-ref --format='%(refname:short)' refs/heads); then
+        echo "sandbox-projects-enroll: could not list branches for $project_name" >&2
+        record_failure "could not list branches for $project_name"
+        return 0
+      fi
+      while IFS= read -r ref; do
+        [ -n "$ref" ] || continue
+        if ! run_git -C "$repo_dir" update-ref "refs/remotes/origin/$ref" "refs/heads/$ref"; then
+          echo "sandbox-projects-enroll: could not seed origin/$ref tracking ref for $project_name" >&2
+          record_failure "could not seed origin/$ref tracking ref for $project_name"
+        fi
+      done <<< "$refs"
+    }
+
+    check_repo_ssh_command() {
+      local existing=""
+      existing=$(run_git -C "$repo_dir" config --get core.sshCommand 2>/dev/null || true)
+      if [ -n "$existing" ] && [ "$existing" != "$git_ssh" ]; then
+        echo "sandbox-projects-enroll: $project_name has stale core.sshCommand '$existing'; run: git -C $repo_dir config core.sshCommand $git_ssh" >&2
+        record_failure "stale core.sshCommand for $project_name; repair: git -C $repo_dir config core.sshCommand $git_ssh"
+      fi
+    }
 
     create_branch() {
       local branch="$1"
       local wt="$project_root/$branch"
       if [ -e "$wt/.git" ]; then
+        check_existing_worktree "$branch"
         return 0
       fi
       if [ ! -d "$repo_dir" ]; then
@@ -309,17 +379,20 @@ let
         return 0
       fi
       if [ -e "$wt/.git" ]; then
-        if [ -z "$(run_git -C "$repo_dir" config --get "branch.$branch.remote")" ] \
+        if [ -z "$(run_git -C "$repo_dir" config --get "branch.$branch.remote" 2>/dev/null || true)" ] \
           && run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-          run_git -C "$repo_dir" branch --set-upstream-to="origin/$branch" "$branch" \
-            || {
-              echo "sandbox-projects-enroll: could not set upstream for $project_name:$branch" >&2
-              record_failure "could not set upstream for $project_name:$branch"
-            }
+          if ! run_git -C "$repo_dir" branch --set-upstream-to="origin/$branch" "$branch"; then
+            echo "sandbox-projects-enroll: could not set upstream for $project_name:$branch" >&2
+            record_failure "could not set upstream for $project_name:$branch"
+          fi
         fi
+        check_branch_tracking "$branch"
         if ! run_git -C "$wt" submodule update --init --recursive; then
           echo "sandbox-projects-enroll: submodule update failed for $project_name:$branch" >&2
           record_failure "submodule update failed for $project_name:$branch"
+        elif ! submodules_complete "$wt"; then
+          echo "sandbox-projects-enroll: incomplete worktree for $project_name:$branch; run: git -C $wt submodule update --init --recursive" >&2
+          record_failure "incomplete worktree for $project_name:$branch; repair: git -C $wt submodule update --init --recursive"
         fi
       fi
     }
@@ -333,7 +406,7 @@ let
 
       if [ ! -d "$repo_dir" ]; then
         echo "sandbox-projects-enroll: cloning bare $project_name"
-        if GIT_SSH_COMMAND=${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"} \
+        if GIT_SSH_COMMAND="$git_ssh" \
           run_git clone --bare "$project_repo" "$repo_dir"; then
           newly_cloned=1
         else
@@ -344,13 +417,16 @@ let
 
       if [ -d "$repo_dir" ]; then
         if [ "$newly_cloned" -eq 1 ]; then
-          if ! run_git -C "$repo_dir" config core.sshCommand ${lib.escapeShellArg "${gitSshWrapper}/bin/git-ssh"}; then
+          if ! run_git -C "$repo_dir" config core.sshCommand "$git_ssh"; then
             record_failure "could not configure core.sshCommand for $project_name"
           fi
           if ! run_git -C "$repo_dir" config --replace-all remote.origin.fetch \
             '+refs/heads/*:refs/remotes/origin/*'; then
             record_failure "could not configure fetch refspec for $project_name"
           fi
+          seed_tracking_refs
+        else
+          check_repo_ssh_command
         fi
         while IFS= read -r branch; do
           [ -n "$branch" ] || continue
@@ -367,6 +443,7 @@ let
     fi
     printf 'ok\n' > "$status_file"
   '';
+
 in
 {
   options.sandbox.provision = {

@@ -111,17 +111,8 @@ let
   };
 in
 {
-  options.opencodeTemplate.gitSshCommand = lib.mkOption {
-    type = lib.types.nullOr lib.types.str;
-    default = null;
-    description = ''
-      Optional core.sshCommand override for the template's Home Manager git
-      configuration. Set this only on per-sandbox configurations that install
-      the sandbox git-ssh wrapper; the generic template leaves it unset.
-    '';
-  };
-
   imports = [
+    ./options.nix
     (modulesPath + "/profiles/qemu-guest.nix")
     (modulesPath + "/virtualisation/proxmox-image.nix")
   ];
