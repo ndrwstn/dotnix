@@ -340,6 +340,7 @@ let
       local branch="$1"
       local wt="$project_root/$branch"
       local expected_common="" wt_common=""
+      local expected_head="refs/heads/$branch" head_ref=""
       expected_common=$(readlink -f "$repo_dir" 2>/dev/null || true)
       wt_common=$(run_git -C "$wt" rev-parse --git-common-dir 2>/dev/null || true)
       case "$wt_common" in
@@ -351,6 +352,17 @@ let
       if [ -z "$wt_common" ] || [ "$wt_common" != "$expected_common" ]; then
         echo "sandbox-projects-enroll: worktree $project_name:$branch uses git common dir '$wt_common', expected '$expected_common'; repair or replace the checkout explicitly" >&2
         record_failure "worktree $project_name:$branch does not belong to $repo_dir; repair or replace the checkout explicitly"
+        return 0
+      fi
+      head_ref=$(run_git -C "$wt" symbolic-ref --quiet HEAD 2>/dev/null || true)
+      if [ "$head_ref" != "$expected_head" ]; then
+        if [ -n "$head_ref" ]; then
+          echo "sandbox-projects-enroll: worktree $project_name:$branch is on '$head_ref', expected '$expected_head'; run: git -C $wt switch $branch" >&2
+          record_failure "worktree $project_name:$branch is on $head_ref, expected $expected_head; repair: git -C $wt switch $branch"
+        else
+          echo "sandbox-projects-enroll: worktree $project_name:$branch has a detached HEAD, expected '$expected_head'; run: git -C $wt switch $branch" >&2
+          record_failure "worktree $project_name:$branch has a detached HEAD, expected $expected_head; repair: git -C $wt switch $branch"
+        fi
         return 0
       fi
       if ! submodules_complete "$wt"; then
@@ -467,9 +479,23 @@ let
           fi
           seed_tracking_refs
         else
-          existing_repo=$(run_git -C "$repo_dir" config --local --get remote.origin.url 2>/dev/null || true)
-          if [ "$existing_repo" != "$project_repo" ]; then
-            echo "sandbox-projects-enroll: origin mismatch for $project_name: existing '$existing_repo' != manifest '$project_repo'" >&2
+          origin_urls=$(run_git -C "$repo_dir" config --local --get-all remote.origin.url 2>/dev/null || true)
+          origin_total=0
+          origin_matching=0
+          while IFS= read -r origin_url; do
+            [ -n "$origin_url" ] || continue
+            origin_total=$((origin_total + 1))
+            if [ "$origin_url" = "$project_repo" ]; then
+              origin_matching=$((origin_matching + 1))
+            fi
+          done <<< "$origin_urls"
+          if [ "$origin_total" -ne 1 ] || [ "$origin_matching" -ne 1 ]; then
+            echo "sandbox-projects-enroll: origin mismatch for $project_name: expected exactly one local remote.origin.url '$project_repo'; configured:" >&2
+            if [ -n "$origin_urls" ]; then
+              printf '%s\n' "$origin_urls" >&2
+            else
+              echo "  (none)" >&2
+            fi
             record_failure "origin mismatch for $project_name"
             continue
           fi
