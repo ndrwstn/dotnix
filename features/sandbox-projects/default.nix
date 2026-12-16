@@ -23,6 +23,11 @@ let
     runtimeInputs = [ pkgs.openssh pkgs.coreutils pkgs.gnused pkgs.gawk ];
     text = ''
       set -euo pipefail
+      for arg in "$@"; do
+        if [ "$arg" = "-G" ]; then
+          exec ssh "$@"
+        fi
+      done
       args=("$@")
       last=""
       for arg in "$@"; do last="$arg"; done
@@ -31,16 +36,30 @@ let
         echo "git-ssh: cannot parse repository path from '$last'" >&2
         exit 1
       fi
+      path="''${path#/}"
       path="''${path%.git}"
       host=""
+      port=""
       skip=0
+      expect_port=0
       for arg in "$@"; do
+        if [ "$expect_port" -eq 1 ]; then
+          port="$arg"
+          expect_port=0
+          continue
+        fi
         if [ "$skip" -eq 1 ]; then
           skip=0
           continue
         fi
         case "$arg" in
-          -i|-o|-p|-l|-F|-J|-c|-E|-S|-b|-w|-D|-I|-L|-m|-O|-Q|-R|-W|-e)
+          -p)
+            expect_port=1
+            ;;
+          -p?*)
+            port="''${arg#-p}"
+            ;;
+          -i|-o|-l|-F|-J|-c|-E|-S|-b|-w|-D|-I|-L|-m|-O|-Q|-R|-W|-e)
             skip=1
             ;;
           -*)
@@ -53,6 +72,9 @@ let
       done
       host="''${host#*@}"
       host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
+      if [ -n "$port" ] && [[ "$host" != *:* ]]; then
+        host="$host:$port"
+      fi
       if [ -z "$host" ]; then
         echo "git-ssh: cannot parse destination host" >&2
         exit 1
@@ -93,16 +115,16 @@ let
     normalize_repo() {
       local repo="$1" host_part path_part rest
       case "$repo" in
-        *@*:*)
-          host_part="''${repo#*@}"
-          host_part="''${host_part%%:*}"
-          path_part="''${repo#*:}"
-          ;;
-        ssh://*@*/*)
+        ssh://*)
           rest="''${repo#ssh://}"
           host_part="''${rest%%/*}"
           host_part="''${host_part#*@}"
           path_part="''${rest#*/}"
+          ;;
+        *@*:*)
+          host_part="''${repo#*@}"
+          host_part="''${host_part%%:*}"
+          path_part="''${repo#*:}"
           ;;
         *:*)
           host_part="''${repo%%:*}"
@@ -299,6 +321,12 @@ in
       description = "Decrypted sandbox bundle path provided by agenix (containing name, projects, and deploy keys).";
     };
 
+    secretSourceFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "Encrypted age source file; changes trigger a reinstall of managed deploy keys.";
+    };
+
     statusFile = lib.mkOption {
       type = lib.types.str;
       default = "/run/sandbox/projects-status";
@@ -329,6 +357,8 @@ in
       wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" "cloud-final.service" ];
       wants = [ "network-online.target" "cloud-final.service" ];
+      restartTriggers =
+        lib.optional (cfg.secretSourceFile != null) cfg.secretSourceFile;
       path = [ pkgs.coreutils pkgs.jq gitSshWrapper ];
       serviceConfig = {
         Type = "oneshot";
