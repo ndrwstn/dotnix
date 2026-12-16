@@ -4,8 +4,9 @@
 # branch (<path>/master, <path>/dev, ...) that exists upstream. Enrollment is
 # explicit and create-only: it creates missing repos/worktrees (seeding
 # origin/* tracking refs on initial clone), leaves existing checkouts alone,
-# and reports incomplete worktrees or stale SSH overrides for explicit Git
-# repair. Updates are left to explicit Git CLI commands.
+# skips existing repos whose origin differs from the manifest, and reports
+# incomplete worktrees/tracking or stale SSH overrides for explicit Git repair.
+# Updates are left to explicit Git CLI commands.
 #
 # The agenix-decrypted sandbox bundle is the project and deploy-key authority.
 # The service installs managed SSH keys and writes /run/sandbox/git-ssh-map;
@@ -305,15 +306,32 @@ let
 
     check_branch_tracking() {
       local branch="$1"
-      if [ -n "$(run_git -C "$repo_dir" config --get "branch.$branch.remote" 2>/dev/null || true)" ]; then
+      local expected="origin/$branch"
+      local upstream=""
+      local has_origin_ref=0
+      local repair="git -C $repo_dir branch --set-upstream-to=$expected $branch"
+      local repair_fetch="git -C $repo_dir fetch origin && $repair"
+      upstream=$(run_git -C "$repo_dir" rev-parse --abbrev-ref --symbolic-full-name "$branch@{upstream}" 2>/dev/null || true)
+      if run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/$expected"; then
+        has_origin_ref=1
+      fi
+      if [ "$upstream" = "$expected" ] && [ "$has_origin_ref" -eq 1 ]; then
         return 0
       fi
-      if run_git -C "$repo_dir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-        echo "sandbox-projects-enroll: missing upstream for $project_name:$branch; run: git -C $repo_dir branch --set-upstream-to=origin/$branch $branch" >&2
-        record_failure "missing upstream for $project_name:$branch; repair: git -C $repo_dir branch --set-upstream-to=origin/$branch $branch"
+      if [ -n "$upstream" ] && [ "$upstream" != "$expected" ]; then
+        if [ "$has_origin_ref" -eq 1 ]; then
+          echo "sandbox-projects-enroll: upstream for $project_name:$branch is '$upstream', expected '$expected'; run: $repair" >&2
+          record_failure "upstream mismatch for $project_name:$branch; expected $expected; repair: $repair"
+        else
+          echo "sandbox-projects-enroll: upstream for $project_name:$branch is '$upstream', expected '$expected', and $expected is missing; run: $repair_fetch" >&2
+          record_failure "upstream mismatch for $project_name:$branch; expected $expected; repair: $repair_fetch"
+        fi
+      elif [ "$has_origin_ref" -eq 1 ]; then
+        echo "sandbox-projects-enroll: missing upstream for $project_name:$branch; run: $repair" >&2
+        record_failure "missing upstream for $project_name:$branch; repair: $repair"
       else
-        echo "sandbox-projects-enroll: missing origin/$branch tracking ref for $project_name; run: git -C $repo_dir fetch origin && git -C $repo_dir branch --set-upstream-to=origin/$branch $branch" >&2
-        record_failure "missing origin/$branch tracking ref for $project_name; repair: git -C $repo_dir fetch origin && git -C $repo_dir branch --set-upstream-to=origin/$branch $branch"
+        echo "sandbox-projects-enroll: missing $expected tracking ref for $project_name; run: $repair_fetch" >&2
+        record_failure "missing $expected tracking ref for $project_name; repair: $repair_fetch"
       fi
     }
 
@@ -328,15 +346,23 @@ let
     }
 
     seed_tracking_refs() {
-      local refs="" ref=""
-      if ! refs=$(run_git -C "$repo_dir" for-each-ref --format='%(refname:short)' refs/heads); then
+      local refs="" fullref="" ref=""
+      if ! refs=$(run_git -C "$repo_dir" for-each-ref --format='%(refname)' refs/heads); then
         echo "sandbox-projects-enroll: could not list branches for $project_name" >&2
         record_failure "could not list branches for $project_name"
         return 0
       fi
-      while IFS= read -r ref; do
-        [ -n "$ref" ] || continue
-        if ! run_git -C "$repo_dir" update-ref "refs/remotes/origin/$ref" "refs/heads/$ref"; then
+      while IFS= read -r fullref; do
+        [ -n "$fullref" ] || continue
+        case "$fullref" in
+          refs/heads/*)
+            ref="''${fullref#refs/heads/}"
+            ;;
+          *)
+            continue
+            ;;
+        esac
+        if ! run_git -C "$repo_dir" update-ref "refs/remotes/origin/$ref" "$fullref"; then
           echo "sandbox-projects-enroll: could not seed origin/$ref tracking ref for $project_name" >&2
           record_failure "could not seed origin/$ref tracking ref for $project_name"
         fi
@@ -426,6 +452,12 @@ let
           fi
           seed_tracking_refs
         else
+          existing_repo=$(run_git -C "$repo_dir" remote get-url origin 2>/dev/null || true)
+          if [ "$existing_repo" != "$project_repo" ]; then
+            echo "sandbox-projects-enroll: origin mismatch for $project_name: existing '$existing_repo' != manifest '$project_repo'" >&2
+            record_failure "origin mismatch for $project_name"
+            continue
+          fi
           check_repo_ssh_command
         fi
         while IFS= read -r branch; do
