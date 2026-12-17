@@ -65,6 +65,21 @@ and then switch to the matching per-sandbox configuration. Authorized client SSH
 keys are managed by the flake. The sandbox bootstrap and Proxmox control-plane
 steps are private operator responsibilities, not part of this repository.
 
+Cloud-init seed rollout is a separate gate from upgrading the Nix generation.
+An old snippet that writes directly to `/persist` bypasses the
+`sandbox-ssh-host-key` installer; replace and regenerate any such seed with a
+staging-only snippet before booting the revised generation. The private
+controller must verify the staged host key matches the target's declared public
+recipient and pin first SSH contact to that key with
+`StrictHostKeyChecking=yes` (no `accept-new`, `ssh-keyscan`, or guest-agent
+discovery), so a wrong-sandbox key stops before provisioning or activation.
+After bootstrap, remove the secret-bearing vendor data, regenerate the seed
+while retaining ordinary hostname and network metadata, reboot, and verify the
+fingerprint and agenix again. For existing `epinephrine` and `aldosterone`
+guests, verify the persisted host key against the updated recipient pin before
+switching; if it differs, stop and use an explicit rekey or reprovision path
+rather than overwriting the persisted key.
+
 ## Services
 
 Both services run as `austin`:
