@@ -54,8 +54,10 @@ The generic template disables NixOS SSH host-key generation. Cloud-init stages
 the per-clone host key on tmpfs at `/run/sandbox-bootstrap/ssh_host_ed25519_key`;
 the `sandbox-ssh-host-key` unit is required before `sshd`, runs after
 `cloud-init.service`, and conditionally persists it to
-`/persist/etc/ssh/ssh_host_ed25519_key` (accepting an existing matching key,
-failing closed without overwrite on mismatch or missing input). The host key
+`/persist/etc/ssh/ssh_host_ed25519_key` (validates the protected copy it
+publishes, atomically publishes no-clobber, cleans abandoned installer scratch
+on startup, accepts an existing matching key, and fails closed without overwrite
+on mismatch or missing input). The host key
 must already exist at `/persist/etc/ssh/ssh_host_ed25519_key` before the first
 activation of a per-host generation, because agenix activation runs before
 cloud-init on boot: fresh clones boot the generic template, finish cloud-init,
