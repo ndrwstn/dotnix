@@ -1,0 +1,195 @@
+name: Update Flake Inputs
+
+on:
+  schedule:
+    - cron: "0 4 * * *" # Daily at 4 AM UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-flake-inputs
+  cancel-in-progress: true
+
+jobs:
+  update-flake-inputs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out master
+        uses: actions/checkout@v6
+        with:
+          ref: master
+
+      - name: Configure git auth for push
+        id: base
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+      - name: Prepare Cachix push hook
+        run: |
+          # Nix reads post-build-hook when actions install packages too, so
+          # create the hook before installing Nix/Cachix.
+          cat > /tmp/nix-post-build-hook.sh <<'EOF'
+          #!/bin/sh
+          set -eu
+          for path in $OUT_PATHS; do
+            echo "$path"
+          done >> /tmp/nix-built-paths
+          EOF
+          chmod 755 /tmp/nix-post-build-hook.sh
+          : > /tmp/nix-built-paths
+          chmod 666 /tmp/nix-built-paths
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            post-build-hook = /tmp/nix-post-build-hook.sh
+
+      - name: Authenticate with Cachix
+        uses: cachix/cachix-action@v15
+        with:
+          name: ndrwstn-dotnix
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+
+      - name: Update flake inputs and pin Hydra channels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          nix flake update
+          python3 scripts/pin-channel-revisions.py
+
+      - name: Update broadcom-sta pin
+        run: python3 scripts/update-broadcom-pin.py
+
+      - name: Validate flake
+        run: |
+          nix flake check
+          nix eval --json .#nixosConfigurations.silver.config.nixpkgs.config.permittedInsecurePackages
+
+      - name: Detect changes
+        id: changes
+        run: |
+          if git diff --quiet -- flake.lock systems/nixos/broadcom.nix; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create or refresh pull request
+        id: pr
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DATE=$(date -u +%Y-%m-%d)
+          BRANCH="ci/flake-update-$DATE"
+
+          git add flake.lock systems/nixos/broadcom.nix
+          git commit -m "update(lock): refresh flake inputs"
+          git push origin HEAD:"$BRANCH" --force
+
+          PR_NUM=$(gh pr list --head "$BRANCH" --state open \
+            --json number --jq '.[0].number')
+          if [ -z "$PR_NUM" ]; then
+            PR_URL=$(gh pr create \
+              --base master \
+              --head "$BRANCH" \
+              --title "update(lock): refresh flake inputs" \
+              --body "Refresh flake inputs with nixpkgs pinned to current Hydra channel revisions, update the Broadcom pin, and validate/cache all Linux systems before merge.")
+            PR_NUM=$(gh pr view "$PR_URL" --json number --jq '.number')
+            echo "Created PR #$PR_NUM"
+          else
+            echo "Refreshing existing PR #$PR_NUM"
+          fi
+          echo "number=$PR_NUM" >> "$GITHUB_OUTPUT"
+
+          # Close superseded update PRs once the replacement exists.
+          gh pr list --base master --state open --limit 100 \
+            --json number,headRefName --jq \
+            '.[] | select(.headRefName | startswith("ci/flake-update-")) | [.number, .headRefName] | @tsv' |
+            while IFS=$'\t' read -r OLD_NUM OLD_BRANCH; do
+              [ "$OLD_NUM" = "$PR_NUM" ] && continue
+              echo "Closing superseded update PR #$OLD_NUM ($OLD_BRANCH)"
+              gh pr close "$OLD_NUM" \
+                --comment "Superseded by update PR #$PR_NUM ($BRANCH)." || true
+            done
+
+      - name: Build and cache staged Linux systems
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          NIX_CONFIG: |
+            extra-substituters = https://cache.nixos.org https://nix-community.cachix.org https://nixautopkgs.cachix.org https://ndrwstn-dotnix.cachix.org https://vicinae.cachix.org https://nixvim.cachix.org
+            extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixautopkgs.cachix.org-1:dVN391kfq3oI6zACdX380CNiFyHWjXOLQwDNYQWwnbk= ndrwstn-dotnix.cachix.org-1:FDHQDhPr2ArkrwdCHouf72rOL4ywQsVa0T4i2eG9tGg= vicinae.cachix.org-1:1kDrfienkGHPYbkpNj1mWTr7Fm1+zcenzgTizIcI3oc= nixvim.cachix.org-1:8xrm/43sWNaE3sqFYil49+3wO5LqCbS4FHGhMCuPNNA=
+        run: |
+          set -euo pipefail
+          machines=()
+          for meta in machines/*/metadata.nix; do
+            name="$(basename "$(dirname "$meta")")"
+            system="$(nix eval --json --file "$meta" | jq -r '.system')"
+            if [ "$system" = "x86_64-linux" ]; then
+              machines+=("$name")
+            fi
+          done
+          if [ "${#machines[@]}" -eq 0 ]; then
+            echo "No canonical x86_64-linux machines found" >&2
+            exit 1
+          fi
+          build_script="$(mktemp)"
+          built_paths="/tmp/nix-built-paths"
+          sorted_paths="/tmp/nix-built-paths.sorted"
+          trap 'rm -f "$build_script" "$sorted_paths"' EXIT
+          : > "$built_paths"
+          cat > "$build_script" <<'EOF'
+          for name in "$@"; do
+            echo "==> Building .#nixosConfigurations.${name}.config.system.build.toplevel"
+            nix build --no-link ".#nixosConfigurations.${name}.config.system.build.toplevel"
+          done
+          EOF
+          echo "Building staged Linux systems: ${machines[*]}"
+          bash -euo pipefail "$build_script" "${machines[@]}"
+          if [ -s "$built_paths" ]; then
+            sort -u "$built_paths" > "$sorted_paths"
+            echo "Pushing $(wc -l < "$sorted_paths") locally built paths to ndrwstn-dotnix"
+            xargs -r -n 20 cachix push ndrwstn-dotnix < "$sorted_paths"
+          else
+            echo "No locally built store paths to push"
+          fi
+
+      - name: Merge pull request
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PR_NUM="${{ steps.pr.outputs.number }}"
+          BASE_SHA="${{ steps.base.outputs.sha }}"
+          LOCAL_SHA="$(git rev-parse HEAD)"
+          REMOTE_MASTER="$(gh api "repos/${GITHUB_REPOSITORY}/commits/master" --jq '.sha')"
+          if [ "$REMOTE_MASTER" != "$BASE_SHA" ]; then
+            echo "master advanced from $BASE_SHA to $REMOTE_MASTER while building; refusing to merge"
+            exit 1
+          fi
+
+          MERGE_INFO=$(gh pr view "$PR_NUM" --json state,headRefOid,mergeable)
+          STATE=$(echo "$MERGE_INFO" | jq -r '.state')
+          CURRENT_SHA=$(echo "$MERGE_INFO" | jq -r '.headRefOid')
+          MERGEABLE=$(echo "$MERGE_INFO" | jq -r '.mergeable')
+
+          if [ "$STATE" != "OPEN" ] || [ "$CURRENT_SHA" != "$LOCAL_SHA" ] || \
+             [ "$MERGEABLE" = "CONFLICTING" ]; then
+            echo "PR changed or is no longer eligible; refusing to merge"
+            echo "$MERGE_INFO"
+            exit 1
+          fi
+
+          echo "Merging update PR #$PR_NUM"
+          gh pr merge --squash --delete-branch "$PR_NUM"
