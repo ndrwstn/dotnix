@@ -85,6 +85,9 @@ does not apply `passwords.opencode`: after a switch or a bundle password change,
 the controller/operator must deliberately start `opencode-provision.service`
 and perform the final authenticated access/pairing check. The resulting service
 state persists under `/persist/home/austin/.local/state/opencode/service.json`.
+The pinned OpenCode CLI takes the password as a command-line argument, so it is
+briefly visible in process arguments to same-user processes in the guest while
+that command runs; this is guest-runtime exposure only, not a Nix/Cachix path.
 
 ## Connecting
 
@@ -135,8 +138,13 @@ key matches a staged key, and mismatching legacy files are left untouched.
 Removing a key from the bundle retires its map entry but is not revocation:
 revoke it at the Git provider. The previous generation retains only key
 filenames still present in the new bundle for in-flight SSH and is pruned on
-the next successful install. Password application is the deliberate
-`opencode-provision.service` bootstrap exception described above.
+the next successful install. Supported deploy-key repository URLs are
+scp-like `[user@]host:path` / bracketed IPv6 SCP forms and
+`ssh://[user@]host[:port]/path` with ports `1–65535`; percent-encoded URLs and
+other schemes are rejected. Map lookups preserve user, host, port, and exact
+path, including `.git` suffixes and absolute vs relative paths. Password
+application is the deliberate `opencode-provision.service` bootstrap exception
+described above.
 
 The NixOS generation remains available across reboots because `/nix` and
 `/boot` are durable; a reboot clears the tmpfs root but preserves `/persist`

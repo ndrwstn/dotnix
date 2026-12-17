@@ -258,23 +258,40 @@ in
         ${configSourceSelector}
 
         # Clean up the candidate marker from the previous atomic-publish helper.
-        # A marker only identifies an unverified candidate under gens/; never
-        # dereference or remove anything outside that directory.
+        # Only a canonical direct child of gens/ may be removed.
         if [ -f "$pending" ]; then
           cand=""
           {
             IFS= read -r _ || true
             IFS= read -r cand || true
           } < "$pending"
-          case "$cand" in
-            "$gens"/gen.*)
-              if [ -L "$target" ] \
-                && [ "$(readlink -f "$target" 2>/dev/null || true)" = "$(readlink -f "$cand" 2>/dev/null || true)" ]; then
-                rm -f "$target"
-              fi
-              rm -rf "$cand"
-              ;;
-          esac
+          if [ -n "$cand" ]; then
+            gens_canon=$(realpath -m -- "$gens" 2>/dev/null || true)
+            cand_canon=$(realpath -m -- "$cand" 2>/dev/null || true)
+            cand_parent=$(dirname -- "$cand_canon" 2>/dev/null || true)
+            cand_base=$(basename -- "$cand_canon" 2>/dev/null || true)
+            if [ -n "$gens_canon" ] && [ -n "$cand_canon" ] \
+              && [ "$cand_parent" = "$gens_canon" ] \
+              && [ ! -L "$cand" ] && [ ! -L "$cand_canon" ] \
+              && { [ ! -e "$cand_canon" ] || [ -d "$cand_canon" ]; }; then
+              case "$cand_base" in
+                gen.*)
+                  if [ -L "$target" ] \
+                    && [ "$(readlink -f "$target" 2>/dev/null || true)" = "$(readlink -f "$cand_canon" 2>/dev/null || true)" ]; then
+                    rm -f "$target"
+                  fi
+                  if [ -d "$cand_canon" ]; then
+                    rm -rf "$cand_canon"
+                  fi
+                  ;;
+                *)
+                  echo "opencode-config-provision: ignoring invalid pending candidate" >&2
+                  ;;
+              esac
+            else
+              echo "opencode-config-provision: ignoring invalid pending candidate" >&2
+            fi
+          fi
           rm -f "$pending"
         fi
 
