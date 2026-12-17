@@ -159,10 +159,11 @@ let
       fi
       old_path="''${path#/}"
       old_path="''${old_path%.git}"
-      key=$(AWK_USER="$user_part" AWK_HOST="$host_part" AWK_PORT="$port_part" AWK_PATH="$path" AWK_OLD="$old_host_part/$old_path" \
+      key=$(AWK_USER="$user_part" AWK_HOST="$host_part" AWK_PORT="$port_part" AWK_PATH="$path" AWK_OLD="$old_host_part/$old_path" AWK_PATHONLY="$old_path" \
         awk '
           NF >= 5 && ENVIRON["AWK_USER"] == $1 && ENVIRON["AWK_HOST"] == $2 && ENVIRON["AWK_PORT"] == $3 && ENVIRON["AWK_PATH"] == $4 { print $5; exit }
           NF == 2 && ENVIRON["AWK_OLD"] == $1 { print $2; exit }
+          NF == 2 && ENVIRON["AWK_PATHONLY"] == $1 { print $2; exit }
         ' "$map")
       if [ -z "$key" ]; then
         echo "git-ssh: no deploy key for '$user_part@$host_part:$port_part/$path'" >&2
@@ -257,9 +258,6 @@ let
               path_part="''${rest#*\]:}"
               host_part="$host_name"
               ;;
-            *\[*|*\]*)
-              return 1
-              ;;
             *:*)
               host_part="''${rest%%:*}"
               path_part="''${rest#*:}"
@@ -349,6 +347,13 @@ let
     if [ -n "$live_map" ]; then
       while read -r map_user map_host map_port map_path map_key_path map_extra; do
         [ -z "$map_extra" ] || continue
+        if [ -z "$map_key_path" ]; then
+          if [ -n "$map_host" ] && [ -z "$map_port" ] && [ -z "$map_path" ]; then
+            map_key_path="$map_host"
+          else
+            continue
+          fi
+        fi
         [ -n "$map_key_path" ] || continue
         case "$map_key_path" in
           .sandbox-managed/generations/gen.*/*)
@@ -1022,7 +1027,6 @@ in
                (.projects | type == "array"))
           then (.[0] | {
             name,
-            projects,
             deploy_keys: (.deploy_keys | with_entries(.value = {
               repo: .value.repo,
               private_key: .value.private_key
