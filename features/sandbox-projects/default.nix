@@ -107,6 +107,7 @@ let
             ;;
         esac
       fi
+      key_dir=${lib.escapeShellArg cfg.keyDir}
       map=${lib.escapeShellArg sshMapFile}
       if [ ! -r "$map" ]; then
         echo "git-ssh: missing $map" >&2
@@ -117,7 +118,7 @@ let
         echo "git-ssh: no deploy key for '$host/$path'" >&2
         exit 1
       fi
-      exec ssh -i "$HOME/.ssh/$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$@"
+      exec ssh -i "$key_dir/$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$@"
     '';
   };
 
@@ -145,9 +146,16 @@ let
       case "$repo" in
         ssh://*)
           rest="''${repo#ssh://}"
+          case "$rest" in
+            */*) ;;
+            *) return 1 ;;
+          esac
           host_part="''${rest%%/*}"
           host_part="''${host_part#*@}"
           path_part="''${rest#*/}"
+          ;;
+        *://*)
+          return 1
           ;;
         *@\[*\]:*)
           rest="''${repo#*@}"
@@ -189,6 +197,9 @@ let
       esac
       path_part="''${path_part#/}"
       path_part="''${path_part%.git}"
+      if [ -z "$host_part" ] || [ -z "$path_part" ]; then
+        return 1
+      fi
       printf '%s/%s\n' "$host_part" "$path_part"
     }
 
@@ -245,7 +256,7 @@ let
         esac
       done < "$map"
     fi
-    if [ "''${#previous_gens[@]}" -eq 0 ] && [ -n "$old_gen_dir" ]; then
+    if [ ! -e "$map" ] && [ -n "$old_gen_dir" ]; then
       previous_gens["$(basename "$old_gen_dir")"]=1
     fi
 
@@ -304,7 +315,7 @@ let
       fi
       repo=$(jq -r --arg key "$name" '.deploy_keys[$key].repo // empty' "$secret")
       if ! map_key=$(normalize_repo "$repo"); then
-        echo "sandbox-projects: invalid repository '$repo' for deploy key '$name'" >&2
+        echo "sandbox-projects: invalid repository URL for deploy key '$name'" >&2
         exit 1
       fi
       case "$map_key" in
