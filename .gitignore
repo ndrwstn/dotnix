@@ -71,7 +71,9 @@ tmp/
 # Unencrypted jsons used to make .age keys
 secrets/**/*.json
 
-# Local cloud-init vendor snippets, operator topology, and deployment helpers
+# Legacy local cloud-init paths stay ignored as defense in depth. Plaintext
+# bundles, snippets, operator metadata, and scratch live outside the checkout in
+# a private directory; .gitignore is not a flake source/store boundary.
 secrets/cloudinit/
 
 # Sandbox plaintext bootstrap secrets (current and legacy paths)

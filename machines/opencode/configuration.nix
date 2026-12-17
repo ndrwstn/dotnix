@@ -221,12 +221,126 @@ in
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL5iqDoFpbUH1RmiCGLqfmXzjo1RBZePpZDXaF9bKF1Q nimitz"
   ];
 
+  # Cloud-init only stages the per-clone bootstrap key on tmpfs. This
+  # pre-sshd installer validates it and persists it to /persist if absent.
+  # An existing persisted key is accepted only when it matches the staged
+  # key; a mismatch fails closed instead of overwriting the host identity.
+  # sshd requires this unit, so a missing/invalid bootstrap cannot start sshd.
+  systemd.services.sandbox-ssh-host-key = {
+    description = "Install and verify persistent SSH host key from bootstrap";
+    wantedBy = [ "multi-user.target" ];
+    requiredBy = [ "sshd.service" ];
+    before = [ "sshd.service" ];
+    requires = [ "persist.mount" ];
+    after = [
+      "cloud-init.service"
+      "persist.mount"
+    ];
+    path = [ pkgs.coreutils pkgs.openssh ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      UMask = "0077";
+    };
+    script = ''
+      set -euo pipefail
+
+      incoming="/run/sandbox-bootstrap/ssh_host_ed25519_key"
+      persist_dir="/persist/etc/ssh"
+      persist_key="$persist_dir/ssh_host_ed25519_key"
+      tmp_key=""
+
+      cleanup() {
+        if [ -n "$tmp_key" ]; then
+          rm -f -- "$tmp_key"
+        fi
+      }
+      trap cleanup EXIT
+
+      derive_pub() {
+        local key="$1"
+        local pub type b64 extra
+        if ! pub=$(ssh-keygen -y -P "" -f "$key" 2>/dev/null); then
+          return 1
+        fi
+        IFS=' ' read -r type b64 extra <<< "$pub" || true
+        if [ "$type" != "ssh-ed25519" ] || [ -z "$b64" ]; then
+          return 1
+        fi
+        printf '%s %s\n' "$type" "$b64"
+      }
+
+      reject_path() {
+        local path="$1"
+        if [ -L "$path" ] || { [ -e "$path" ] && [ ! -f "$path" ]; }; then
+          echo "sandbox-ssh-host-key: refusing non-regular path: $path" >&2
+          exit 1
+        fi
+      }
+
+      if [ -L "$persist_dir" ] || { [ -e "$persist_dir" ] && [ ! -d "$persist_dir" ]; }; then
+        echo "sandbox-ssh-host-key: invalid persistent SSH directory: $persist_dir" >&2
+        exit 1
+      fi
+
+      reject_path "$incoming"
+      reject_path "$persist_key"
+
+      persisted_pub=""
+      if [ -e "$persist_key" ]; then
+        persisted_pub=$(derive_pub "$persist_key" || true)
+        if [ -z "$persisted_pub" ]; then
+          echo "sandbox-ssh-host-key: existing persisted host key is invalid" >&2
+          exit 1
+        fi
+      fi
+
+      if [ -e "$incoming" ]; then
+        incoming_pub=$(derive_pub "$incoming" || true)
+        if [ -z "$incoming_pub" ]; then
+          echo "sandbox-ssh-host-key: staged bootstrap host key is invalid" >&2
+          exit 1
+        fi
+
+        if [ -n "$persisted_pub" ]; then
+          if [ "$incoming_pub" != "$persisted_pub" ]; then
+            echo "sandbox-ssh-host-key: persisted host key does not match staged bootstrap key; refusing to overwrite" >&2
+            exit 1
+          fi
+          chown root:root "$persist_key"
+          chmod 0600 "$persist_key"
+          rm -f -- "$incoming"
+          echo "sandbox-ssh-host-key: persisted host key matches staged bootstrap key"
+          exit 0
+        fi
+
+        install -d -m 0755 -o root -g root -- "$persist_dir"
+        tmp_key=$(mktemp "$persist_dir/.ssh_host_ed25519_key.XXXXXX")
+        install -m 0600 -o root -g root -- "$incoming" "$tmp_key"
+        mv -Tf -- "$tmp_key" "$persist_key"
+        tmp_key=""
+        rm -f -- "$incoming"
+        echo "sandbox-ssh-host-key: installed persistent host key from bootstrap"
+        exit 0
+      fi
+
+      if [ -z "$persisted_pub" ]; then
+        echo "sandbox-ssh-host-key: no persisted host key and no bootstrap host key staged" >&2
+        exit 1
+      fi
+
+      chown root:root "$persist_key"
+      chmod 0600 "$persist_key"
+      echo "sandbox-ssh-host-key: using persisted host key"
+    '';
+  };
+
   services.openssh = {
     enable = true;
     openFirewall = false;
-    # Cloud-init installs the per-clone ed25519 host key into /persist before
-    # sshd starts. Disable host-key generation so a failed bootstrap cannot
-    # silently create a different host identity.
+    # The sandbox-ssh-host-key unit installs/validates the per-clone ed25519
+    # host key before sshd starts. Disable host-key generation so a failed
+    # bootstrap cannot silently create a different host identity.
     generateHostKeys = false;
     hostKeys = [
       {
