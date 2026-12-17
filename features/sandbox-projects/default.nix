@@ -157,8 +157,9 @@ let
       if [ "$port_part" != "-" ]; then
         old_host_part="$old_host_part:$port_part"
       fi
-      old_path_git="''${path#/}"
-      old_path="''${old_path_git%.git}"
+      old_path="''${path#/}"
+      old_path="''${old_path%.git}"
+      old_path_git="$old_path.git"
       key=$(AWK_USER="$user_part" AWK_HOST="$host_part" AWK_PORT="$port_part" AWK_PATH="$path" AWK_OLD="$old_host_part/$old_path" AWK_OLD_GIT="$old_host_part/$old_path_git" AWK_PATHONLY="$old_path" AWK_PATHONLY_GIT="$old_path_git" \
         awk '
           NF >= 5 && ENVIRON["AWK_USER"] == $1 && ENVIRON["AWK_HOST"] == $2 && ENVIRON["AWK_PORT"] == $3 && ENVIRON["AWK_PATH"] == $4 { print $5; exit }
