@@ -37,19 +37,17 @@ INPUT_MAP = {
 
 def curl(url: str, timeout: int = 30) -> str:
     """Fetch a URL using curl (more portable across network environments)."""
+    command = ["curl", "-sL", "--max-time", str(timeout)]
+    if "api.github.com" in url:
+        command += ["-H", "Accept: application/vnd.github+json"]
+        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+        if token:
+            command += ["-H", f"Authorization: Bearer {token}"]
+    elif "hydra" in url:
+        command += ["-H", "Accept: application/json"]
     try:
         result = subprocess.run(
-            [
-                "curl",
-                "-sL",
-                "--max-time",
-                str(timeout),
-                "-H",
-                "Accept: application/json"
-                if "api.github" in url or "hydra" in url
-                else "",
-                url,
-            ],
+            command + [url],
             capture_output=True,
             text=True,
             timeout=timeout + 5,
@@ -117,6 +115,8 @@ def check_hydra_eval(pinned_rev: str, jobset: str) -> str | None:
     build = data[0]
     if not isinstance(build, dict):
         return None
+    if build.get("buildstatus") != 0:
+        return None
 
     # Check nixname for embedded revision
     nixname = build.get("nixname", "")
@@ -126,7 +126,7 @@ def check_hydra_eval(pinned_rev: str, jobset: str) -> str | None:
             return "built"
 
     # Also check eval-level nixpkgs revision
-    evals = build.get("jobsetevals", [])
+    evals = build.get("jobsetevals") or []
     if evals:
         eval_data = curl_json(f"https://hydra.nixos.org/eval/{evals[0]}", timeout=15)
         if isinstance(eval_data, dict):
@@ -144,8 +144,10 @@ def check_ancestry(pinned_rev: str, channel_rev: str) -> str | None:
     """Phase 3: use GitHub compare API to check if pinned rev is an ancestor
     of the current channel revision.
 
-    For compare/{base}...{head}, when {base} (pinned) is behind {head}
-    (channel), the pinned rev is an ancestor — confirmed built.
+    For compare/{base}...{head}, with the channel as {base} and the pinned
+    revision as {head}, status 'behind' or 'identical' means the pinned
+    revision is contained in the built channel revision — confirmed built.
+    A newer pinned revision is 'ahead' and must not be treated as built.
 
     Returns 'built' if behind/identical, None otherwise.
     """
@@ -154,7 +156,7 @@ def check_ancestry(pinned_rev: str, channel_rev: str) -> str | None:
 
     url = (
         f"https://api.github.com/repos/NixOS/nixpkgs/"
-        f"compare/{pinned_rev}...{channel_rev}"
+        f"compare/{channel_rev}...{pinned_rev}"
     )
     data = curl_json(url, timeout=15)
     if not isinstance(data, dict):
