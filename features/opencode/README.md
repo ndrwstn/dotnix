@@ -132,7 +132,10 @@ updates are ordinary explicit Git CLI commands. Deploy keys are published as com
 generations under `~/.ssh/.sandbox-managed` and selected by one atomic runtime
 map update; legacy top-level `~/.ssh` keys are removed only when their public
 key matches a staged key, and mismatching legacy files are left untouched.
-Password application is the deliberate
+Removing a key from the bundle retires its map entry but is not revocation:
+revoke it at the Git provider. The previous generation retains only key
+filenames still present in the new bundle for in-flight SSH and is pruned on
+the next successful install. Password application is the deliberate
 `opencode-provision.service` bootstrap exception described above.
 
 The NixOS generation remains available across reboots because `/nix` and
