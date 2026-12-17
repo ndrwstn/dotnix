@@ -9,7 +9,8 @@
 # Updates are left to explicit Git CLI commands.
 #
 # The agenix-decrypted sandbox bundle is the project and deploy-key authority.
-# The service installs managed SSH keys and writes /run/sandbox/git-ssh-map;
+# The service installs complete managed key generations under
+# ~/.ssh/.sandbox-managed and publishes /run/sandbox/git-ssh-map atomically;
 # the git-ssh wrapper selects the key for any parent repo or submodule from
 # that map. The image bakes no per-sandbox data.
 { config, lib, pkgs, ... }:
@@ -191,22 +192,46 @@ let
       printf '%s/%s\n' "$host_part" "$path_part"
     }
 
-    managed_file=${lib.escapeShellArg cfg.managedKeysFile}
-    old_keys=""
-    if [ -r "$managed_file" ]; then
-      old_keys=$(cat "$managed_file")
+    managed_root="$keydir/.sandbox-managed"
+    if [ -L "$managed_root" ] || { [ -e "$managed_root" ] && [ ! -d "$managed_root" ]; }; then
+      echo "sandbox-projects: refusing unexpected managed key path" >&2
+      exit 1
     fi
+    mkdir -p "$managed_root" "$managed_root/generations"
+    chmod 700 "$managed_root" "$managed_root/generations"
+    generations="$managed_root/generations"
+
+    managed_file=${lib.escapeShellArg cfg.managedKeysFile}
+    old_gen_dir=""
+    if [ -r "$managed_file" ]; then
+      old_gen_content=$(cat "$managed_file" 2>/dev/null || true)
+      case "$old_gen_content" in
+        "$generations"/gen.*)
+          if [ "$(dirname "$old_gen_content")" = "$generations" ]; then
+            old_gen_dir="$old_gen_content"
+          fi
+          ;;
+      esac
+    fi
+
+    gen=$(mktemp -d "$generations/gen.XXXXXX")
+    gen_name=$(basename "$gen")
+    gen_published=0
+    cleanup() {
+      if [ "$gen_published" -ne 1 ]; then
+        rm -rf "$gen"
+      fi
+    }
+    trap cleanup EXIT
     declare -A seen_repo_keys=()
-    staging=$(mktemp -d "$keydir/.sandbox-staging.XXXXXX")
-    trap 'rm -rf "$staging"' EXIT
-    map_stage="$staging/git-ssh-map"
+    map_stage="$gen/git-ssh-map"
     : > "$map_stage"
-    new_keys=""
+    legacy_matches=""
 
     for name in $(jq -r '.deploy_keys | keys[]' "$secret"); do
       generic="''${name#"$host"-}"
       case "$generic" in
-        ""|*/*|.|..)
+        ""|*/*|.|..|*[[:space:]]*|*[[:cntrl:]]*)
           echo "sandbox-projects: invalid deploy key filename for '$name'" >&2
           exit 1
           ;;
@@ -215,61 +240,81 @@ let
           exit 1
           ;;
       esac
-      if [ -e "$staging/$generic" ]; then
+      if [ -e "$gen/$generic" ]; then
         echo "sandbox-projects: duplicate deploy key filename '$generic'" >&2
         exit 1
       fi
-      owned=0
-      case " $old_keys " in
-        *" $generic "*) owned=1 ;;
-      esac
-      if { [ -e "$keydir/$generic" ] || [ -L "$keydir/$generic" ]; } && [ "$owned" -ne 1 ]; then
-        echo "sandbox-projects: refusing to overwrite unmanaged SSH file '$generic'" >&2
-        exit 1
-      fi
       jq -er --arg key "$name" \
-        '.deploy_keys[$key].private_key | select(type == "string")' "$secret" > "$staging/$generic"
-      chmod 600 "$staging/$generic"
-      if ! ${pkgs.openssh}/bin/ssh-keygen -y -P "" -f "$staging/$generic" >/dev/null 2>&1; then
+        '.deploy_keys[$key].private_key | select(type == "string")' "$secret" > "$gen/$generic"
+      chmod 600 "$gen/$generic"
+      staged_pub=""
+      if ! staged_pub=$(${pkgs.openssh}/bin/ssh-keygen -y -P "" -f "$gen/$generic" 2>/dev/null); then
         echo "sandbox-projects: invalid private key for deploy key '$name'" >&2
         exit 1
       fi
-      new_keys="$new_keys $generic"
+      # Adopt only legacy top-level key files whose public key matches the
+      # staged key. Nonmatching files are untouched.
+      legacy="$keydir/$generic"
+      if [ -f "$legacy" ] && [ ! -L "$legacy" ]; then
+        legacy_pub=""
+        if legacy_pub=$(${pkgs.openssh}/bin/ssh-keygen -y -P "" -f "$legacy" 2>/dev/null) \
+          && [ "$legacy_pub" = "$staged_pub" ]; then
+          legacy_matches="$legacy_matches $generic"
+        fi
+      fi
       repo=$(jq -r --arg key "$name" '.deploy_keys[$key].repo // empty' "$secret")
       if ! map_key=$(normalize_repo "$repo"); then
         echo "sandbox-projects: invalid repository '$repo' for deploy key '$name'" >&2
         exit 1
       fi
+      case "$map_key" in
+        *[[:space:]]*|*[[:cntrl:]]*)
+          echo "sandbox-projects: unsupported whitespace or control characters in repository mapping for deploy key '$name'" >&2
+          exit 1
+          ;;
+      esac
       if [ -n "''${seen_repo_keys[$map_key]+set}" ]; then
         echo "sandbox-projects: duplicate deploy key repository mapping for '$name'" >&2
         exit 1
       fi
       seen_repo_keys["$map_key"]="1"
-      printf '%s %s\n' "$map_key" "$generic" >> "$map_stage"
+      printf '%s %s\n' "$map_key" ".sandbox-managed/generations/$gen_name/$generic" >> "$map_stage"
     done
 
     map=${lib.escapeShellArg sshMapFile}
     map_tmp="$map.tmp"
 
-    # Everything staged and validated; now replace live state.
-    for generic in $new_keys; do
-      mv -f "$staging/$generic" "$keydir/$generic"
-    done
-    for old in $old_keys; do
-      case " $new_keys " in
-        *" $old "*) ;;
-        *) rm -f "$keydir/$old" ;;
-      esac
-    done
+    # One atomic map rename publishes the complete generation: every row points
+    # at an immutable key path inside the staged generation.
     cp "$map_stage" "$map_tmp"
-    if [ -n "$new_keys" ]; then
-      printf '%s\n' "$new_keys" > "$managed_file.tmp"
-    else
-      : > "$managed_file.tmp"
+    if ! mv -f "$map_tmp" "$map"; then
+      echo "sandbox-projects: failed to publish SSH key map" >&2
+      exit 1
     fi
+    gen_published=1
+
+    printf '%s\n' "$gen" > "$managed_file.tmp"
     chmod 600 "$managed_file.tmp"
-    mv -f "$map_tmp" "$map"
-    mv -f "$managed_file.tmp" "$managed_file"
+    if ! mv -f "$managed_file.tmp" "$managed_file"; then
+      echo "sandbox-projects: failed to record active key generation" >&2
+      exit 1
+    fi
+
+    for generic in $legacy_matches; do
+      rm -f "$keydir/$generic" || true
+    done
+
+    # Keep the new generation and the previously active one for in-flight SSH.
+    for old_dir in "$generations"/gen.*; do
+      [ -d "$old_dir" ] || continue
+      if [ "$old_dir" = "$gen" ]; then
+        continue
+      fi
+      if [ -n "$old_gen_dir" ] && [ "$old_dir" = "$old_gen_dir" ]; then
+        continue
+      fi
+      rm -rf "$old_dir" || true
+    done
   '';
 
   enrollScript = pkgs.writeShellScript "sandbox-projects-enroll" ''
@@ -305,7 +350,7 @@ let
         ((.name | type == "string") and ((.name | contains("\u0000")) | not)) and
         ((.repo | type == "string") and ((.repo | contains("\u0000")) | not)) and
         ((.path | type == "string") and ((.path | contains("\u0000")) | not)) and
-        ((.branches // ["master", "dev"]) |
+        ((if .branches == null then ["master", "dev"] else .branches end) |
           (type == "array") and
           all(.[];
             (type == "string") and
@@ -395,12 +440,12 @@ let
           record_failure "invalid branch name for $project_name"
           exit 1
         fi
-      done < <(printf '%s' "$project_json" | jq -j '(.branches // ["master", "dev"])[] | . + "\u0000"')
+      done < <(printf '%s' "$project_json" | jq -j '((if .branches == null then ["master", "dev"] else .branches end)[]) | . + "\u0000"')
       reserve_destination "project" "project path" "$project_root" || exit 1
       reserve_destination "checkout" "bare repository path" "$project_root/repo.git" || exit 1
       while IFS= read -r -d "" branch; do
         reserve_destination "checkout" "worktree path for $branch" "$project_root/$branch" || exit 1
-      done < <(printf '%s' "$project_json" | jq -j '(.branches // ["master", "dev"])[] | . + "\u0000"')
+      done < <(printf '%s' "$project_json" | jq -j '((if .branches == null then ["master", "dev"] else .branches end)[]) | . + "\u0000"')
     done < <(jq -c '.projects[]' "$secret")
 
     submodules_complete() {
@@ -624,7 +669,7 @@ let
         while IFS= read -r -d "" branch; do
           [ -n "$branch" ] || continue
           create_branch "$branch"
-        done < <(printf '%s' "$project_json" | jq -j '(.branches // ["master", "dev"])[] | . + "\u0000"')
+        done < <(printf '%s' "$project_json" | jq -j '((if .branches == null then ["master", "dev"] else .branches end)[]) | . + "\u0000"')
       else
         record_failure "missing repository for $project_name"
       fi
@@ -683,7 +728,7 @@ in
     managedKeysFile = lib.mkOption {
       type = lib.types.str;
       default = "/persist/sandbox/managed-keys";
-      description = "Manifest of deploy-key filenames managed under the SSH key directory.";
+      description = "Persistent pointer to the active managed deploy-key generation under the SSH key directory.";
     };
   };
 
