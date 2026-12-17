@@ -219,6 +219,22 @@ jobs:
             "${{ steps.hydra.outputs.ready }}"
 
       # ── Validate staged flake with a full cached Linux build ──────────
+      - name: Prepare Cachix push hook
+        if: env.SKIP != 'true' && steps.hydra.outputs.ready == 'true'
+        run: |
+          # Nix reads post-build-hook when actions install packages too, so
+          # create the hook before installing Nix/Cachix.
+          cat > /tmp/nix-post-build-hook.sh <<'EOF'
+          #!/bin/sh
+          set -eu
+          for path in $OUT_PATHS; do
+            echo "$path"
+          done >> /tmp/nix-built-paths
+          EOF
+          chmod 755 /tmp/nix-post-build-hook.sh
+          : > /tmp/nix-built-paths
+          chmod 666 /tmp/nix-built-paths
+
       - name: Install Nix
         if: env.SKIP != 'true' && steps.hydra.outputs.ready == 'true'
         uses: cachix/install-nix-action@v31
@@ -264,20 +280,10 @@ jobs:
             exit 1
           fi
           build_script="$(mktemp)"
-          push_hook="/tmp/nix-post-build-hook.sh"
           built_paths="/tmp/nix-built-paths"
           sorted_paths="/tmp/nix-built-paths.sorted"
-          trap 'rm -f "$build_script" "$push_hook" "$built_paths" "$sorted_paths"' EXIT
-          cat > "$push_hook" <<'EOF'
-          #!/bin/sh
-          set -eu
-          for path in $OUT_PATHS; do
-            echo "$path"
-          done >> /tmp/nix-built-paths
-          EOF
-          chmod 755 "$push_hook"
+          trap 'rm -f "$build_script" "$sorted_paths"' EXIT
           : > "$built_paths"
-          chmod 666 "$built_paths"
           cat > "$build_script" <<'EOF'
           for name in "$@"; do
             echo "==> Building .#nixosConfigurations.${name}.config.system.build.toplevel"
