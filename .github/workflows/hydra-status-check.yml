@@ -222,6 +222,9 @@ jobs:
       - name: Install Nix
         if: env.SKIP != 'true' && steps.hydra.outputs.ready == 'true'
         uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            post-build-hook = /tmp/nix-post-build-hook.sh
 
       - name: Authenticate with Cachix
         if: env.SKIP != 'true' && steps.hydra.outputs.ready == 'true'
@@ -261,7 +264,20 @@ jobs:
             exit 1
           fi
           build_script="$(mktemp)"
-          trap 'rm -f "$build_script"' EXIT
+          push_hook="/tmp/nix-post-build-hook.sh"
+          built_paths="/tmp/nix-built-paths"
+          sorted_paths="/tmp/nix-built-paths.sorted"
+          trap 'rm -f "$build_script" "$push_hook" "$built_paths" "$sorted_paths"' EXIT
+          cat > "$push_hook" <<'EOF'
+          #!/bin/sh
+          set -eu
+          for path in $OUT_PATHS; do
+            echo "$path"
+          done >> /tmp/nix-built-paths
+          EOF
+          chmod 755 "$push_hook"
+          : > "$built_paths"
+          chmod 666 "$built_paths"
           cat > "$build_script" <<'EOF'
           for name in "$@"; do
             echo "==> Building .#nixosConfigurations.${name}.config.system.build.toplevel"
@@ -269,8 +285,14 @@ jobs:
           done
           EOF
           echo "Building staged Linux systems: ${machines[*]}"
-          cachix watch-exec ndrwstn-dotnix -- \
-            bash -euo pipefail "$build_script" "${machines[@]}"
+          bash -euo pipefail "$build_script" "${machines[@]}"
+          if [ -s "$built_paths" ]; then
+            sort -u "$built_paths" > "$sorted_paths"
+            echo "Pushing $(wc -l < "$sorted_paths") locally built paths to ndrwstn-dotnix"
+            xargs -r -n 20 cachix push ndrwstn-dotnix < "$sorted_paths"
+          else
+            echo "No locally built store paths to push"
+          fi
 
       # ── Merge if ready ──────────────────────────────────────────────────
       - name: Merge ready staging PR
