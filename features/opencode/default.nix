@@ -257,6 +257,11 @@ in
         trap cleanup EXIT
         ${configSourceSelector}
 
+        if [ -L "$gens" ]; then
+          echo "opencode-config-provision: refusing symlinked generations directory" >&2
+          exit 1
+        fi
+
         # Clean up the candidate marker from the previous atomic-publish helper.
         # Only a canonical direct child of gens/ may be removed.
         if [ -f "$pending" ]; then
@@ -389,7 +394,14 @@ in
           echo "opencode-provision: sandbox secret is not available" >&2
           exit 1
         fi
-        password=$(jq -er '.passwords.opencode | select(type == "string" and length > 0)' "$secret")
+        if ! password=$(jq -er '
+          .passwords.opencode |
+          select(type == "string" and length > 0) |
+          select(explode | all(.[]; . >= 32 and . != 127))
+        ' "$secret"); then
+          echo "opencode-provision: password is missing or contains unsupported control characters" >&2
+          exit 1
+        fi
         ${opencode}/bin/opencode service set password "$password"
         unset password
         /run/wrappers/bin/sudo -n /run/current-system/sw/bin/systemctl \
