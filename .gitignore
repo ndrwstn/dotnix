@@ -71,6 +71,9 @@ tmp/
 # Unencrypted jsons used to make .age keys
 secrets/**/*.json
 
+# Local cloud-init vendor snippets, operator topology, and deployment helpers
+secrets/cloudinit/
+
 # Sandbox plaintext bootstrap secrets (current and legacy paths)
 secrets/sandbox/**/*.jsonc
 sandbox/private/
