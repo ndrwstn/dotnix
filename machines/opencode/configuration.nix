@@ -225,6 +225,8 @@ in
   # pre-sshd installer validates it and persists it to /persist if absent.
   # An existing persisted key is accepted only when it matches the staged
   # key; a mismatch fails closed instead of overwriting the host identity.
+  # Publication is atomic no-clobber, so a key that appears concurrently is
+  # likewise accepted only on an exact match.
   # sshd requires this unit, so a missing/invalid bootstrap cannot start sshd.
   systemd.services.sandbox-ssh-host-key = {
     description = "Install and verify persistent SSH host key from bootstrap";
@@ -317,10 +319,34 @@ in
         install -d -m 0755 -o root -g root -- "$persist_dir"
         tmp_key=$(mktemp "$persist_dir/.ssh_host_ed25519_key.XXXXXX")
         install -m 0600 -o root -g root -- "$incoming" "$tmp_key"
-        mv -Tf -- "$tmp_key" "$persist_key"
-        tmp_key=""
+        if ln -T -- "$tmp_key" "$persist_key"; then
+          rm -f -- "$tmp_key"
+          tmp_key=""
+          rm -f -- "$incoming"
+          echo "sandbox-ssh-host-key: installed persistent host key from bootstrap"
+          exit 0
+        fi
+
+        # Another writer may have published the destination after the earlier
+        # check. Re-evaluate it and accept only an exact key match.
+        reject_path "$persist_key"
+        if [ ! -e "$persist_key" ]; then
+          echo "sandbox-ssh-host-key: could not publish persistent host key" >&2
+          exit 1
+        fi
+        published_pub=$(derive_pub "$persist_key" || true)
+        if [ -z "$published_pub" ]; then
+          echo "sandbox-ssh-host-key: published persistent host key is invalid" >&2
+          exit 1
+        fi
+        if [ "$published_pub" != "$incoming_pub" ]; then
+          echo "sandbox-ssh-host-key: persistent host key changed and does not match staged bootstrap key; refusing to overwrite" >&2
+          exit 1
+        fi
+        chown root:root "$persist_key"
+        chmod 0600 "$persist_key"
         rm -f -- "$incoming"
-        echo "sandbox-ssh-host-key: installed persistent host key from bootstrap"
+        echo "sandbox-ssh-host-key: persisted host key matches staged bootstrap key"
         exit 0
       fi
 
