@@ -2,7 +2,8 @@
 
 The `opencode` machine is a generic x86_64 NixOS configuration for an
 interactive OpenCode development sandbox. The `epinephrine` and `aldosterone`
-configurations import it and add their own age secrets.
+configurations import it and add their own age secrets; the `testosterone` and
+`vasopressin` configurations are test sandboxes using the same model.
 
 The VM is intentionally permissive: `austin` has passwordless sudo. The VM
 boundary and host/Proxmox isolation are the security controls; the sandbox is
@@ -30,6 +31,10 @@ nix build .#nixosConfigurations.opencode.config.system.build.cloudImage
 # Per-sandbox configurations (selected by hostname)
 nix build .#nixosConfigurations.epinephrine.config.system.build.toplevel
 nix build .#nixosConfigurations.aldosterone.config.system.build.toplevel
+
+# Test sandbox configurations
+nix build .#nixosConfigurations.testosterone.config.system.build.toplevel
+nix build .#nixosConfigurations.vasopressin.config.system.build.toplevel
 ```
 
 Per-sandbox configurations:
