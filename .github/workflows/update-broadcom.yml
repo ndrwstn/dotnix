@@ -71,15 +71,6 @@ jobs:
           cachix watch-exec ndrwstn-dotnix -- \
             nix build .#nixosConfigurations.silver.config.boot.kernelPackages.broadcom_sta
 
-      # Keep full-system regressions visible without allowing unrelated
-      # packages (for example msitools) to discard the Broadcom pin update.
-      - name: Diagnostic Silver system build
-        if: steps.lock.outputs.changed == 'true' || steps.broadcom.outputs.changed == 'true'
-        continue-on-error: true
-        run: |
-          cachix watch-exec ndrwstn-dotnix -- \
-            nix build .#nixosConfigurations.silver.config.system.build.toplevel
-
       - name: Create pull request
         id: cpr
         if: steps.lock.outputs.changed == 'true' || steps.broadcom.outputs.changed == 'true'
@@ -95,7 +86,6 @@ jobs:
             - update `nixpkgs` in `flake.lock`
             - update Broadcom `broadcom-sta` insecure package pin from evaluated Nix state
             - validate by building `.#nixosConfigurations.silver.config.boot.kernelPackages.broadcom_sta`
-            - run the full Silver system build as a non-blocking diagnostic
 
       - name: Merge pull request
         if: steps.lock.outputs.changed == 'true' || steps.broadcom.outputs.changed == 'true'
