@@ -90,8 +90,17 @@ let
         test -n "$label"
         blocks=$(( ($(stat -c %s "$image") - offset) / 4096 ))
         truncate -s "$((blocks * 4096))" "$filesystem"
-        mkfs.ext4 -b 4096 -F -L "$label" -U "$uuid" -d "$staging" \
-          "$filesystem" "$blocks"
+        # The replacement cptofs runs as the unprivileged build user, unlike
+        # the stock image path that ends up with root-owned files.  mkfs.ext4
+        # -d copies owner IDs from the staging tree, which would leave /nix
+        # owned by the build UID and break systemd-tmpfiles and the Nix
+        # daemon.  Normalize ownership under fakeroot before populating the
+        # filesystem.
+        ${final.fakeroot}/bin/fakeroot -- ${final.runtimeShell} -c '
+          set -euo pipefail
+          chown -R 0:0 "$1"
+          mkfs.ext4 -b 4096 -F -L "$4" -U "$3" -d "$1" "$2" "$5"
+        ' cptofs "$staging" "$filesystem" "$uuid" "$label" "$blocks"
         dd if="$filesystem" of="$image" bs=4096 \
           seek="$((offset / 4096))" conv=notrunc status=none
         sync
