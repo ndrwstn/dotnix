@@ -21,12 +21,13 @@ let
   # Stable system path installed by environment.systemPackages below.
   gitSshCommand = "/run/current-system/sw/bin/git-ssh";
 
-  # Runtime map written by the service: "host/owner/repo keyfile" per line.
+  # Runtime map written by the service: "user host port path keyfile" per line.
+  # Absent user/port are represented by "-".
   sshMapFile = "/run/sandbox/git-ssh-map";
 
   gitSshWrapper = pkgs.writeShellApplication {
     name = "git-ssh";
-    runtimeInputs = [ pkgs.openssh pkgs.coreutils pkgs.gnused pkgs.gawk ];
+    runtimeInputs = [ pkgs.openssh pkgs.coreutils pkgs.gawk ];
     text = ''
       set -euo pipefail
       for arg in "$@"; do
@@ -34,16 +35,41 @@ let
           exec ssh "$@"
         fi
       done
-      args=("$@")
+      decode_git_sq() {
+        local s="$1" out="" sq="'" bs="\\" marker=""
+        marker="''${sq}''${bs}''${sq}''${sq}"
+        if [[ "$s" != \'*\' ]]; then
+          return 1
+        fi
+        s="''${s:1:''${#s}-2}"
+        while [[ "$s" == *"$marker"* ]]; do
+          out+="''${s%%"$marker"*}''${sq}"
+          s="''${s#*"$marker"}"
+        done
+        out+="$s"
+        printf '%s' "$out"
+      }
       last=""
       for arg in "$@"; do last="$arg"; done
-      path=$(printf '%s' "$last" | sed -e "s/^[^']*'//" -e "s/'.*$//")
-      if [ -z "$path" ] || [ "$path" = "$last" ]; then
+      case "$last" in
+        *" '"*)
+          quoted="''${last#* }"
+          ;;
+        *)
+          echo "git-ssh: cannot parse repository path from '$last'" >&2
+          exit 1
+          ;;
+      esac
+      path=""
+      if ! path=$(decode_git_sq "$quoted"); then
         echo "git-ssh: cannot parse repository path from '$last'" >&2
         exit 1
       fi
-      path="''${path%.git}"
-      host=""
+      if [ -z "$(printf '%s' "$path" | tr -d '/')" ]; then
+        echo "git-ssh: empty repository path" >&2
+        exit 1
+      fi
+      dest=""
       port=""
       skip=0
       expect_port=0
@@ -70,41 +96,40 @@ let
           -*)
             ;;
           *)
-            host="$arg"
+            dest="$arg"
             break
             ;;
         esac
       done
-      host="''${host#*@}"
-      host=$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')
-      if [ -z "$host" ]; then
+      if [ -z "$dest" ]; then
         echo "git-ssh: cannot parse destination host" >&2
         exit 1
       fi
-      ipv6=0
-      case "$host" in
-        \[*\])
-          host="''${host#\[}"
-          host="''${host%\]}"
-          ipv6=1
+      user_part="-"
+      case "$dest" in
+        *@*)
+          user_part="''${dest%%@*}"
+          host_part="''${dest#*@}"
           ;;
-        *:*:*)
-          ipv6=1
+        *)
+          host_part="$dest"
           ;;
       esac
-      if [ "$ipv6" -eq 1 ]; then
-        host="[$host]"
+      if [ -z "$user_part" ] || [ -z "$host_part" ]; then
+        echo "git-ssh: cannot parse destination user/host" >&2
+        exit 1
       fi
+      host_part=$(printf '%s' "$host_part" | tr '[:upper:]' '[:lower:]')
+      case "$host_part" in
+        \[*\])
+          host_part="''${host_part#\[}"
+          host_part="''${host_part%\]}"
+          ;;
+      esac
       if [ -n "$port" ]; then
-        case "$host" in
-          \[*\])
-            host="$host:$port"
-            ;;
-          *:*) ;;
-          *)
-            host="$host:$port"
-            ;;
-        esac
+        port_part="$port"
+      else
+        port_part="-"
       fi
       key_dir=${lib.escapeShellArg cfg.keyDir}
       map=${lib.escapeShellArg sshMapFile}
@@ -112,9 +137,10 @@ let
         echo "git-ssh: missing $map" >&2
         exit 1
       fi
-      key=$(awk -v k="$host/$path" '$1 == k { print $2; exit }' "$map")
+      key=$(AWK_USER="$user_part" AWK_HOST="$host_part" AWK_PORT="$port_part" AWK_PATH="$path" \
+        awk 'ENVIRON["AWK_USER"] == $1 && ENVIRON["AWK_HOST"] == $2 && ENVIRON["AWK_PORT"] == $3 && ENVIRON["AWK_PATH"] == $4 { print $5; exit }' "$map")
       if [ -z "$key" ]; then
-        echo "git-ssh: no deploy key for '$host/$path'" >&2
+        echo "git-ssh: no deploy key for '$user_part@$host_part:$port_part/$path'" >&2
         exit 1
       fi
       exec ssh -i "$key_dir/$key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$@"
@@ -122,26 +148,28 @@ let
   };
 
   keyInstall = ''
-    secret=${lib.escapeShellArg cfg.secretFile}
-    if [ ! -r "$secret" ]; then
-      echo "sandbox-projects: decrypted sandbox secret is not available at '$secret'" >&2
-      exit 1
-    fi
-
-    if ! jq -e --arg host "$host" '
-      .name == $host and
-      (.deploy_keys | type == "object") and
-      all(.deploy_keys[];
-        (.private_key | type == "string" and length > 0) and
-        (.repo | type == "string" and length > 0)) and
-      (.projects | type == "array")
+    if ! jq -e -s --arg host "$host" '
+      length == 1 and
+      (.[0] | type == "object") and
+      (.[0] |
+        (.name == $host) and
+        (.deploy_keys | type == "object") and
+        (.deploy_keys | keys | all(.[];
+          (type == "string") and
+          (length > 0) and
+          ((contains("\u0000")) | not))) and
+        all(.deploy_keys[];
+          (.private_key | type == "string" and length > 0) and
+          (.repo | type == "string" and length > 0) and
+          ((.repo | contains("\u0000")) | not)) and
+        (.projects | type == "array"))
     ' "$secret" >/dev/null; then
       echo "sandbox-projects: invalid credentials for host '$host'" >&2
       exit 1
     fi
 
     normalize_repo() {
-      local repo="$1" host_part path_part rest port_part host_name
+      local repo="$1" user_part="-" host_part="" port_part="" path_part="" rest="" authority="" tail="" host_name="" port_num=""
       case "$repo" in
         ssh://*)
           case "$repo" in
@@ -152,82 +180,122 @@ let
             */*) ;;
             *) return 1 ;;
           esac
-          host_part="''${rest%%/*}"
-          host_part="''${host_part#*@}"
-          path_part="/''${rest#*/}"
+          authority="''${rest%%/*}"
+          tail="''${rest#*/}"
+          case "$authority" in
+            *@*)
+              user_part="''${authority%%@*}"
+              host_part="''${authority#*@}"
+              [ -n "$user_part" ] && [ "$user_part" != "-" ] || return 1
+              ;;
+            *)
+              host_part="$authority"
+              ;;
+          esac
+          case "$host_part" in
+            \[*\]:*)
+              port_part="''${host_part##*\]:}"
+              host_name="''${host_part#\[}"
+              host_name="''${host_name%%\]:*}"
+              [ -n "$port_part" ] || return 1
+              ;;
+            \[*\])
+              host_name="''${host_part#\[}"
+              host_name="''${host_name%\]}"
+              ;;
+            *:*)
+              host_name="''${host_part%%:*}"
+              port_part="''${host_part#*:}"
+              [ -n "$port_part" ] || return 1
+              ;;
+            *)
+              host_name="$host_part"
+              ;;
+          esac
+          if [ -z "$host_name" ]; then
+            return 1
+          fi
+          host_part="$host_name"
+          case "$tail" in
+            '~'*) path_part="$tail" ;;
+            *) path_part="/$tail" ;;
+          esac
           ;;
         *://*)
           return 1
           ;;
         *@\[*\]:*)
+          user_part="''${repo%%@*}"
           rest="''${repo#*@}"
+          host_name="''${rest#\[}"
+          host_name="''${host_name%%\]:*}"
           path_part="''${rest#*\]:}"
-          host_part="''${rest%:*}"
-          host_part="''${host_part#\[}"
-          host_part="''${host_part%\]}"
+          [ -n "$user_part" ] && [ "$user_part" != "-" ] || return 1
+          [ -n "$host_name" ] || return 1
+          host_part="$host_name"
+          ;;
+        \[*\]:*)
+          rest="$repo"
+          host_name="''${rest#\[}"
+          host_name="''${host_name%%\]:*}"
+          path_part="''${rest#*\]:}"
+          [ -n "$host_name" ] || return 1
+          host_part="$host_name"
           ;;
         *@*:*)
-          host_part="''${repo#*@}"
-          host_part="''${host_part%%:*}"
-          path_part="''${repo#*:}"
+          user_part="''${repo%%@*}"
+          rest="''${repo#*@}"
+          host_part="''${rest%%:*}"
+          path_part="''${rest#*:}"
+          [ -n "$user_part" ] && [ "$user_part" != "-" ] || return 1
+          [ -n "$host_part" ] || return 1
+          case "$host_part" in
+            */*|*\[*|*\]*) return 1 ;;
+          esac
           ;;
         *:*)
           host_part="''${repo%%:*}"
-          host_part="''${host_part#*@}"
           path_part="''${repo#*:}"
+          [ -n "$host_part" ] || return 1
+          case "$host_part" in
+            */*|*\[*|*\]*) return 1 ;;
+          esac
           ;;
         *)
           return 1
           ;;
       esac
+      if [ -z "$port_part" ]; then
+        port_part="-"
+      fi
       host_part=$(printf '%s' "$host_part" | tr '[:upper:]' '[:lower:]')
+      if [ "$user_part" != "-" ]; then
+        case "$user_part" in
+          ""|*[[:space:]]*|*/*|*@*|*[[:cntrl:]]*) return 1 ;;
+        esac
+      fi
       case "$host_part" in
-        \[*\]:*)
-          port_part="''${host_part##*\]:}"
-          host_name="''${host_part#\[}"
-          host_name="''${host_name%%\]:*}"
-          if [ -z "$host_name" ] || [ -z "$port_part" ]; then
-            return 1
-          fi
-          case "$port_part" in
-            *[!0-9]*) return 1 ;;
-          esac
-          host_part="[$host_name]:$port_part"
-          ;;
-        \[*\])
-          host_name="''${host_part#\[}"
-          host_name="''${host_name%\]}"
-          if [ -z "$host_name" ]; then
-            return 1
-          fi
-          host_part="[$host_name]"
-          ;;
-        *:*:*)
-          if [ -z "$host_part" ]; then
-            return 1
-          fi
-          host_part="[$host_part]"
-          ;;
-        *:*)
-          host_name="''${host_part%%:*}"
-          port_part="''${host_part#*:}"
-          if [ -z "$host_name" ] || [ -z "$port_part" ]; then
-            return 1
-          fi
-          case "$port_part" in
-            *[!0-9]*) return 1 ;;
-          esac
-          host_part="$host_name:$port_part"
-          ;;
-        "")
-          return 1
-          ;;
+        ""|*[[:space:]]*|*/*|*@*|*\[*|*\]*|*[[:cntrl:]]*) return 1 ;;
       esac
-      path_part="''${path_part%.git}"
-      if [ -z "$host_part" ] || [ -z "$(printf '%s' "$path_part" | tr -d '/')" ]; then
+      if [ "$port_part" != "-" ]; then
+        case "$port_part" in
+          *[!0-9]*) return 1 ;;
+        esac
+        port_num=$((10#$port_part))
+        if [ "$port_num" -lt 1 ] || [ "$port_num" -gt 65535 ]; then
+          return 1
+        fi
+      fi
+      if [ -z "$path_part" ]; then
         return 1
       fi
-      printf '%s/%s\n' "$host_part" "$path_part"
+      case "$path_part" in
+        *[[:space:]]*|*[[:cntrl:]]*) return 1 ;;
+      esac
+      if [ -z "$(printf '%s' "$path_part" | tr -d '/')" ]; then
+        return 1
+      fi
+      printf '%s %s %s %s\n' "$user_part" "$host_part" "$port_part" "$path_part"
     }
 
     managed_root="$keydir/.sandbox-managed"
@@ -262,7 +330,7 @@ let
     map=${lib.escapeShellArg sshMapFile}
     declare -A previous_gens=()
     if [ -r "$map" ]; then
-      while read -r map_lookup map_key_path map_extra; do
+      while read -r map_user map_host map_port map_path map_key_path map_extra; do
         [ -z "$map_extra" ] || continue
         [ -n "$map_key_path" ] || continue
         case "$map_key_path" in
@@ -294,6 +362,7 @@ let
       if [ "$gen_published" -ne 1 ]; then
         rm -rf "$gen"
       fi
+      rm -f "$snapshot"
     }
     trap cleanup EXIT
     declare -A seen_repo_keys=()
@@ -302,10 +371,10 @@ let
     legacy_matches=""
     new_keys=""
 
-    for name in $(jq -r '.deploy_keys | keys[]' "$secret"); do
+    while IFS= read -r -d "" name; do
       generic="''${name#"$host"-}"
       case "$generic" in
-        ""|*/*|.|..|*[[:space:]]*|*[[:cntrl:]]*)
+        ""|.|..|*[!A-Za-z0-9._-]*)
           echo "sandbox-projects: invalid deploy key filename for '$name'" >&2
           exit 1
           ;;
@@ -345,12 +414,6 @@ let
         echo "sandbox-projects: invalid repository URL for deploy key '$name'" >&2
         exit 1
       fi
-      case "$map_key" in
-        *[[:space:]]*|*[[:cntrl:]]*)
-          echo "sandbox-projects: unsupported whitespace or control characters in repository mapping for deploy key '$name'" >&2
-          exit 1
-          ;;
-      esac
       if [ -n "''${seen_repo_keys[$map_key]+set}" ]; then
         echo "sandbox-projects: duplicate deploy key repository mapping for '$name'" >&2
         exit 1
@@ -358,7 +421,7 @@ let
       seen_repo_keys["$map_key"]="1"
       new_keys="$new_keys $generic"
       printf '%s %s\n' "$map_key" ".sandbox-managed/generations/$gen_name/$generic" >> "$map_stage"
-    done
+    done < <(jq -j '.deploy_keys | keys[] | . + "\u0000"' "$secret")
 
     map_tmp="$map.tmp"
 
@@ -439,26 +502,34 @@ let
       ${pkgs.coreutils}/bin/timeout 60 ${pkgs.git}/bin/git "$@"
     }
 
-    secret=${lib.escapeShellArg cfg.secretFile}
-    if [ ! -r "$secret" ]; then
+    secret_source=${lib.escapeShellArg cfg.secretFile}
+    if [ ! -r "$secret_source" ]; then
       record_failure "missing decrypted sandbox secret for $host"
       echo "sandbox-projects-enroll: missing sandbox secret for host '$host'" >&2
       exit 1
     fi
-    if ! jq -e --arg host "$host" '
-      .name == $host and
-      (.projects | type == "array") and
-      all(.projects[];
-        ((.name | type == "string") and ((.name | contains("\u0000")) | not)) and
-        ((.repo | type == "string") and ((.repo | contains("\u0000")) | not)) and
-        ((.path | type == "string") and ((.path | contains("\u0000")) | not)) and
-        ((if .branches == null then ["master", "dev"] else .branches end) |
-          (type == "array") and
-          all(.[];
-            (type == "string") and
-            (length > 0) and
-            ((contains("\u0000")) | not)))
-      )
+    snapshot=$(mktemp)
+    chmod 600 "$snapshot"
+    trap 'rm -f "$snapshot"' EXIT
+    cat "$secret_source" > "$snapshot"
+    secret="$snapshot"
+    if ! jq -e -s --arg host "$host" '
+      length == 1 and
+      (.[0] | type == "object") and
+      (.[0] |
+        (.name == $host) and
+        (.projects | type == "array") and
+        all(.projects[];
+          ((.name | type == "string") and ((.name | contains("\u0000")) | not)) and
+          ((.repo | type == "string") and ((.repo | contains("\u0000")) | not)) and
+          ((.path | type == "string") and ((.path | contains("\u0000")) | not)) and
+          ((if .branches == null then ["master", "dev"] else .branches end) |
+            (type == "array") and
+            all(.[];
+              (type == "string") and
+              (length > 0) and
+              ((contains("\u0000")) | not)))
+        ))
     ' "$secret" >/dev/null; then
       record_failure "invalid project manifest for $host"
       echo "sandbox-projects-enroll: invalid project manifest for host '$host'" >&2
@@ -532,6 +603,34 @@ let
       return 0
     }
 
+    validate_existing_repo() {
+      local candidate="$1"
+      local canonical="" git_dir="" is_bare=""
+      if [ ! -e "$candidate" ] && [ ! -L "$candidate" ]; then
+        return 0
+      fi
+      if [ -L "$candidate" ] || [ ! -d "$candidate" ]; then
+        echo "sandbox-projects-enroll: invalid existing repository path for $project_name" >&2
+        record_failure "invalid existing repository path for $project_name"
+        return 1
+      fi
+      canonical=$(realpath -m -- "$candidate" 2>/dev/null || true)
+      is_bare=$(run_git --git-dir="$candidate" rev-parse --is-bare-repository 2>/dev/null || true)
+      if [ "$is_bare" != "true" ]; then
+        echo "sandbox-projects-enroll: existing repository path for $project_name is not a bare repository" >&2
+        record_failure "invalid bare repository for $project_name"
+        return 1
+      fi
+      git_dir=$(run_git --git-dir="$candidate" rev-parse --absolute-git-dir 2>/dev/null || true)
+      git_dir=$(readlink -f "$git_dir" 2>/dev/null || true)
+      if [ -z "$canonical" ] || [ -z "$git_dir" ] || [ "$git_dir" != "$canonical" ]; then
+        echo "sandbox-projects-enroll: existing repository for $project_name does not resolve to its expected path" >&2
+        record_failure "invalid bare repository for $project_name"
+        return 1
+      fi
+      return 0
+    }
+
     # Validate branch names and every checkout destination before any write.
     while IFS= read -r project_json; do
       project_name=$(printf '%s' "$project_json" | jq -r '.name')
@@ -545,6 +644,7 @@ let
       done < <(printf '%s' "$project_json" | jq -j '((if .branches == null then ["master", "dev"] else .branches end)[]) | . + "\u0000"')
       reserve_destination "project" "project path" "$project_root" || exit 1
       reserve_destination "checkout" "bare repository path" "$project_root/repo.git" || exit 1
+      validate_existing_repo "$project_root/repo.git" || exit 1
       while IFS= read -r -d "" branch; do
         reserve_destination "checkout" "worktree path for $branch" "$project_root/$branch" || exit 1
       done < <(printf '%s' "$project_json" | jq -j '((if .branches == null then ["master", "dev"] else .branches end)[]) | . + "\u0000"')
@@ -742,6 +842,7 @@ let
         fi
       fi
 
+      validate_existing_repo "$repo_dir" || continue
       if [ -d "$repo_dir" ]; then
         if [ "$newly_cloned" -eq 1 ]; then
           if ! run_git -C "$repo_dir" config core.sshCommand "$git_ssh"; then
@@ -873,6 +974,16 @@ in
         keydir=${lib.escapeShellArg cfg.keyDir}
         host=$(cat ${lib.escapeShellArg cfg.hostnameFile})
         host=$(printf '%s' "$host" | cut -d. -f1)
+        secret_source=${lib.escapeShellArg cfg.secretFile}
+        if [ ! -r "$secret_source" ]; then
+          echo "sandbox-projects: decrypted sandbox secret is not available at '$secret_source'" >&2
+          exit 1
+        fi
+        snapshot=$(mktemp)
+        chmod 600 "$snapshot"
+        trap 'rm -f "$snapshot"' EXIT
+        cat "$secret_source" > "$snapshot"
+        secret="$snapshot"
         mkdir -p "$keydir"
 
         ${keyInstall}
