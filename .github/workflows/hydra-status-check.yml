@@ -154,7 +154,7 @@ jobs:
           # Changed files must be within the expected allowlist
           for f in $FILES; do
             case "$f" in
-              flake.lock|machines/silver/configuration.nix) ;;
+              flake.lock|systems/nixos/broadcom.nix) ;;
               *)
                 echo "Unexpected changed file: $f"
                 echo "SKIP=true" >> "$GITHUB_ENV"
@@ -215,6 +215,60 @@ jobs:
           python3 .github/scripts/update-check-run.py \
             "${{ steps.target.outputs.head_sha }}" \
             "${{ steps.hydra.outputs.ready }}"
+
+      # ── Validate staged flake with a full cached Linux build ──────────
+      - name: Install Nix
+        if: env.SKIP != 'true' && steps.hydra.outputs.ready == 'true'
+        uses: cachix/install-nix-action@v31
+
+      - name: Authenticate with Cachix
+        if: env.SKIP != 'true' && steps.hydra.outputs.ready == 'true'
+        uses: cachix/cachix-action@v15
+        with:
+          name: ndrwstn-dotnix
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipPush: true
+
+      - name: Apply staged flake changes
+        if: env.SKIP != 'true' && steps.hydra.outputs.ready == 'true'
+        run: |
+          # Eligibility checks above restrict PR changes to these two files,
+          # so apply just those from the PR head without checking out
+          # arbitrary branch content into the trusted workspace.
+          git show FETCH_HEAD:flake.lock > flake.lock
+          git show FETCH_HEAD:systems/nixos/broadcom.nix > systems/nixos/broadcom.nix
+
+      - name: Build staged Linux systems
+        if: env.SKIP != 'true' && steps.hydra.outputs.ready == 'true'
+        env:
+          NIX_CONFIG: |
+            extra-substituters = https://cache.nixos.org https://nix-community.cachix.org https://nixautopkgs.cachix.org https://ndrwstn-dotnix.cachix.org https://vicinae.cachix.org https://nixvim.cachix.org
+            extra-trusted-public-keys = cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= nixautopkgs.cachix.org-1:dVN391kfq3oI6zACdX380CNiFyHWjXOLQwDNYQWwnbk= ndrwstn-dotnix.cachix.org-1:FDHQDhPr2ArkrwdCHouf72rOL4ywQsVa0T4i2eG9tGg= vicinae.cachix.org-1:1kDrfienkGHPYbkpNj1mWTr7Fm1+zcenzgTizIcI3oc= nixvim.cachix.org-1:8xrm/43sWNaE3sqFYil49+3wO5LqCbS4FHGhMCuPNNA=
+        run: |
+          set -euo pipefail
+          machines=()
+          for meta in machines/*/metadata.nix; do
+            name="$(basename "$(dirname "$meta")")"
+            system="$(nix eval --json --file "$meta" | jq -r '.system')"
+            if [ "$system" = "x86_64-linux" ]; then
+              machines+=("$name")
+            fi
+          done
+          if [ "${#machines[@]}" -eq 0 ]; then
+            echo "No canonical x86_64-linux machines found" >&2
+            exit 1
+          fi
+          build_script="$(mktemp)"
+          trap 'rm -f "$build_script"' EXIT
+          cat > "$build_script" <<'EOF'
+          for name in "$@"; do
+            echo "==> Building .#nixosConfigurations.${name}.config.system.build.toplevel"
+            nix build --no-link ".#nixosConfigurations.${name}.config.system.build.toplevel"
+          done
+          EOF
+          echo "Building staged Linux systems: ${machines[*]}"
+          cachix watch-exec ndrwstn-dotnix -- \
+            bash -euo pipefail "$build_script" "${machines[@]}"
 
       # ── Merge if ready ──────────────────────────────────────────────────
       - name: Merge ready staging PR
