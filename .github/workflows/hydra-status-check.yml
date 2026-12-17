@@ -201,6 +201,8 @@ jobs:
       - name: Run hydra status check
         if: env.SKIP != 'true'
         id: hydra
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/check-hydra.py /tmp/pr-flake.lock > /tmp/hydra-result.json
           cat /tmp/hydra-result.json
