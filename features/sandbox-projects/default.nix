@@ -193,13 +193,17 @@ let
     }
 
     managed_root="$keydir/.sandbox-managed"
+    generations="$managed_root/generations"
     if [ -L "$managed_root" ] || { [ -e "$managed_root" ] && [ ! -d "$managed_root" ]; }; then
       echo "sandbox-projects: refusing unexpected managed key path" >&2
       exit 1
     fi
-    mkdir -p "$managed_root" "$managed_root/generations"
-    chmod 700 "$managed_root" "$managed_root/generations"
-    generations="$managed_root/generations"
+    if [ -L "$generations" ] || { [ -e "$generations" ] && [ ! -d "$generations" ]; }; then
+      echo "sandbox-projects: refusing unexpected managed generations path" >&2
+      exit 1
+    fi
+    mkdir -p "$managed_root" "$generations"
+    chmod 700 "$managed_root" "$generations"
 
     managed_file=${lib.escapeShellArg cfg.managedKeysFile}
     old_gen_dir=""
@@ -207,7 +211,8 @@ let
       old_gen_content=$(cat "$managed_file" 2>/dev/null || true)
       case "$old_gen_content" in
         "$generations"/gen.*)
-          if [ "$(dirname "$old_gen_content")" = "$generations" ]; then
+          if [ ! -L "$old_gen_content" ] \
+            && [ "$(dirname "$old_gen_content")" = "$generations" ]; then
             old_gen_dir="$old_gen_content"
           fi
           ;;
@@ -227,6 +232,7 @@ let
     map_stage="$gen/git-ssh-map"
     : > "$map_stage"
     legacy_matches=""
+    new_keys=""
 
     for name in $(jq -r '.deploy_keys | keys[]' "$secret"); do
       generic="''${name#"$host"-}"
@@ -278,20 +284,22 @@ let
         exit 1
       fi
       seen_repo_keys["$map_key"]="1"
+      new_keys="$new_keys $generic"
       printf '%s %s\n' "$map_key" ".sandbox-managed/generations/$gen_name/$generic" >> "$map_stage"
     done
 
     map=${lib.escapeShellArg sshMapFile}
     map_tmp="$map.tmp"
 
-    # One atomic map rename publishes the complete generation: every row points
-    # at an immutable key path inside the staged generation.
+    # Publication begins here. Retain the staged generation even if a signal
+    # arrives around the map rename; unreferenced generations are pruned on a
+    # later successful run rather than by this process.
+    gen_published=1
     cp "$map_stage" "$map_tmp"
     if ! mv -f "$map_tmp" "$map"; then
       echo "sandbox-projects: failed to publish SSH key map" >&2
       exit 1
     fi
-    gen_published=1
 
     printf '%s\n' "$gen" > "$managed_file.tmp"
     chmod 600 "$managed_file.tmp"
@@ -304,14 +312,36 @@ let
       rm -f "$keydir/$generic" || true
     done
 
-    # Keep the new generation and the previously active one for in-flight SSH.
+    # Retain only the previously active generation for in-flight SSH, and only
+    # key files whose names still exist in the new bundle. Removing a key from
+    # the bundle retires it from the map but does not revoke it upstream.
     for old_dir in "$generations"/gen.*; do
+      if [ -L "$old_dir" ]; then
+        rm -f "$old_dir" || true
+        continue
+      fi
       [ -d "$old_dir" ] || continue
       if [ "$old_dir" = "$gen" ]; then
         continue
       fi
       if [ -n "$old_gen_dir" ] && [ "$old_dir" = "$old_gen_dir" ]; then
-        continue
+        for entry in "$old_dir"/*; do
+          [ -e "$entry" ] || continue
+          name=$(basename "$entry")
+          case " $new_keys " in
+            *" $name "*) ;;
+            *) rm -rf "$entry" || true ;;
+          esac
+        done
+        keep_old=0
+        for entry in "$old_dir"/*; do
+          [ -e "$entry" ] || continue
+          keep_old=1
+          break
+        done
+        if [ "$keep_old" -eq 1 ]; then
+          continue
+        fi
       fi
       rm -rf "$old_dir" || true
     done
