@@ -125,8 +125,10 @@ services. `sandbox-projects-enroll.service` is an explicit create-only action
 that creates missing project repositories and worktrees (seeding origin
 tracking refs on initial clone); rerunning it leaves existing checkouts
 untouched and reports incomplete worktrees or stale `core.sshCommand`
-overrides with explicit Git repair commands. Subsequent repository updates are
-ordinary explicit Git CLI commands. Password application is the deliberate
+overrides with explicit Git repair commands. Its status file starts as
+`in-progress` and becomes `ok` only after the full batch succeeds; an
+interrupted or failed run is not reported as success. Subsequent repository
+updates are ordinary explicit Git CLI commands. Password application is the deliberate
 `opencode-provision.service` bootstrap exception described above.
 
 The NixOS generation remains available across reboots because `/nix` and
