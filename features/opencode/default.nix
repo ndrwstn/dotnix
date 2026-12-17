@@ -394,12 +394,20 @@ in
           echo "opencode-provision: sandbox secret is not available" >&2
           exit 1
         fi
-        if ! password=$(jq -er '
-          .passwords.opencode |
-          select(type == "string" and length > 0) |
-          select(explode | all(.[]; . >= 32 and . != 127))
-        ' "$secret"); then
-          echo "opencode-provision: password is missing or contains unsupported control characters" >&2
+        host=$(cat /proc/sys/kernel/hostname)
+        host=$(printf '%s' "$host" | cut -d. -f1)
+        if ! password=$(jq -er -s --arg host "$host" '
+          if length == 1 and
+             (.[0] | type == "object") and
+             (.[0].name == $host) and
+             (.[0].passwords.opencode |
+               (type == "string" and length > 0) and
+               (explode | all(.[]; . >= 32 and . != 127)))
+          then .[0].passwords.opencode
+          else error("invalid password")
+          end
+        ' "$secret" 2>/dev/null); then
+          echo "opencode-provision: invalid password or sandbox secret for host '$host'" >&2
           exit 1
         fi
         ${opencode}/bin/opencode service set password "$password"
