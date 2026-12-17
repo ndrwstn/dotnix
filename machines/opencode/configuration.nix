@@ -225,8 +225,9 @@ in
   # pre-sshd installer validates it and persists it to /persist if absent.
   # An existing persisted key is accepted only when it matches the staged
   # key; a mismatch fails closed instead of overwriting the host identity.
-  # Publication is atomic no-clobber, so a key that appears concurrently is
-  # likewise accepted only on an exact match.
+  # It validates the protected copy it publishes, cleans abandoned scratch
+  # files on startup, and publishes atomically no-clobber so a key that appears
+  # concurrently is likewise accepted only on an exact match.
   # sshd requires this unit, so a missing/invalid bootstrap cannot start sshd.
   systemd.services.sandbox-ssh-host-key = {
     description = "Install and verify persistent SSH host key from bootstrap";
@@ -285,6 +286,19 @@ in
         exit 1
       fi
 
+      # Remove private-key scratch left by an interrupted installer (SIGKILL or
+      # power loss) before starting a new install or key rotation.
+      if [ -d "$persist_dir" ]; then
+        for scratch in "$persist_dir"/.ssh_host_ed25519_key.*; do
+          [ -e "$scratch" ] || [ -L "$scratch" ] || continue
+          if [ -L "$scratch" ] || [ ! -f "$scratch" ]; then
+            echo "sandbox-ssh-host-key: refusing unexpected scratch path: $scratch" >&2
+            exit 1
+          fi
+          rm -f -- "$scratch"
+        done
+      fi
+
       reject_path "$incoming"
       reject_path "$persist_key"
 
@@ -298,14 +312,19 @@ in
       fi
 
       if [ -e "$incoming" ]; then
-        incoming_pub=$(derive_pub "$incoming" || true)
-        if [ -z "$incoming_pub" ]; then
+        install -d -m 0755 -o root -g root -- "$persist_dir"
+        tmp_key=$(mktemp "$persist_dir/.ssh_host_ed25519_key.XXXXXX")
+        install -m 0600 -o root -g root -- "$incoming" "$tmp_key"
+
+        # Validate the exact protected copy that will be linked into place.
+        staged_pub=$(derive_pub "$tmp_key" || true)
+        if [ -z "$staged_pub" ]; then
           echo "sandbox-ssh-host-key: staged bootstrap host key is invalid" >&2
           exit 1
         fi
 
         if [ -n "$persisted_pub" ]; then
-          if [ "$incoming_pub" != "$persisted_pub" ]; then
+          if [ "$staged_pub" != "$persisted_pub" ]; then
             echo "sandbox-ssh-host-key: persisted host key does not match staged bootstrap key; refusing to overwrite" >&2
             exit 1
           fi
@@ -316,9 +335,6 @@ in
           exit 0
         fi
 
-        install -d -m 0755 -o root -g root -- "$persist_dir"
-        tmp_key=$(mktemp "$persist_dir/.ssh_host_ed25519_key.XXXXXX")
-        install -m 0600 -o root -g root -- "$incoming" "$tmp_key"
         if ln -T -- "$tmp_key" "$persist_key"; then
           rm -f -- "$tmp_key"
           tmp_key=""
@@ -339,7 +355,7 @@ in
           echo "sandbox-ssh-host-key: published persistent host key is invalid" >&2
           exit 1
         fi
-        if [ "$published_pub" != "$incoming_pub" ]; then
+        if [ "$published_pub" != "$staged_pub" ]; then
           echo "sandbox-ssh-host-key: persistent host key changed and does not match staged bootstrap key; refusing to overwrite" >&2
           exit 1
         fi
