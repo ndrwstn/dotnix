@@ -219,6 +219,36 @@ let
       esac
     fi
 
+    # The live map can be newer than the persistent pointer after an
+    # interrupted publish; use it to identify generations still in use.
+    map=${lib.escapeShellArg sshMapFile}
+    declare -A previous_gens=()
+    if [ -r "$map" ]; then
+      while read -r map_lookup map_key_path map_extra; do
+        [ -z "$map_extra" ] || continue
+        [ -n "$map_key_path" ] || continue
+        case "$map_key_path" in
+          .sandbox-managed/generations/gen.*/*)
+            gen_rest="''${map_key_path#.sandbox-managed/generations/}"
+            gen_ref="''${gen_rest%%/*}"
+            key_tail="''${gen_rest#*/}"
+            case "$gen_ref" in
+              ""|*/*) continue ;;
+            esac
+            case "$key_tail" in
+              ""|*/*) continue ;;
+            esac
+            if [ ! -L "$generations/$gen_ref" ] && [ -d "$generations/$gen_ref" ]; then
+              previous_gens["$gen_ref"]=1
+            fi
+            ;;
+        esac
+      done < "$map"
+    fi
+    if [ "''${#previous_gens[@]}" -eq 0 ] && [ -n "$old_gen_dir" ]; then
+      previous_gens["$(basename "$old_gen_dir")"]=1
+    fi
+
     gen=$(mktemp -d "$generations/gen.XXXXXX")
     gen_name=$(basename "$gen")
     gen_published=0
@@ -258,14 +288,18 @@ let
         echo "sandbox-projects: invalid private key for deploy key '$name'" >&2
         exit 1
       fi
-      # Adopt only legacy top-level key files whose public key matches the
-      # staged key. Nonmatching files are untouched.
+      staged_material=$(printf '%s\n' "$staged_pub" | cut -d ' ' -f 1,2)
+      # Adopt only legacy top-level key files whose key type and public key
+      # material match the staged key (ignoring comments). Nonmatching files
+      # are untouched.
       legacy="$keydir/$generic"
       if [ -f "$legacy" ] && [ ! -L "$legacy" ]; then
         legacy_pub=""
-        if legacy_pub=$(${pkgs.openssh}/bin/ssh-keygen -y -P "" -f "$legacy" 2>/dev/null) \
-          && [ "$legacy_pub" = "$staged_pub" ]; then
-          legacy_matches="$legacy_matches $generic"
+        if legacy_pub=$(${pkgs.openssh}/bin/ssh-keygen -y -P "" -f "$legacy" 2>/dev/null); then
+          legacy_material=$(printf '%s\n' "$legacy_pub" | cut -d ' ' -f 1,2)
+          if [ "$legacy_material" = "$staged_material" ]; then
+            legacy_matches="$legacy_matches $generic"
+          fi
         fi
       fi
       repo=$(jq -r --arg key "$name" '.deploy_keys[$key].repo // empty' "$secret")
@@ -288,7 +322,6 @@ let
       printf '%s %s\n' "$map_key" ".sandbox-managed/generations/$gen_name/$generic" >> "$map_stage"
     done
 
-    map=${lib.escapeShellArg sshMapFile}
     map_tmp="$map.tmp"
 
     # Publication begins here. Retain the staged generation even if a signal
@@ -324,9 +357,10 @@ let
       if [ "$old_dir" = "$gen" ]; then
         continue
       fi
-      if [ -n "$old_gen_dir" ] && [ "$old_dir" = "$old_gen_dir" ]; then
-        for entry in "$old_dir"/*; do
-          [ -e "$entry" ] || continue
+      old_name=$(basename "$old_dir")
+      if [ -n "''${previous_gens[$old_name]+set}" ]; then
+        for entry in "$old_dir"/* "$old_dir"/.[!.]* "$old_dir"/..?*; do
+          [ -e "$entry" ] || [ -L "$entry" ] || continue
           name=$(basename "$entry")
           case " $new_keys " in
             *" $name "*) ;;
@@ -334,8 +368,8 @@ let
           esac
         done
         keep_old=0
-        for entry in "$old_dir"/*; do
-          [ -e "$entry" ] || continue
+        for entry in "$old_dir"/* "$old_dir"/.[!.]* "$old_dir"/..?*; do
+          [ -e "$entry" ] || [ -L "$entry" ] || continue
           keep_old=1
           break
         done
