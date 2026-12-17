@@ -191,6 +191,12 @@ let
       printf '%s/%s\n' "$host_part" "$path_part"
     }
 
+    managed_file=${lib.escapeShellArg cfg.managedKeysFile}
+    old_keys=""
+    if [ -r "$managed_file" ]; then
+      old_keys=$(cat "$managed_file")
+    fi
+    declare -A seen_repo_keys=()
     staging=$(mktemp -d "$keydir/.sandbox-staging.XXXXXX")
     trap 'rm -rf "$staging"' EXIT
     map_stage="$staging/git-ssh-map"
@@ -204,9 +210,21 @@ let
           echo "sandbox-projects: invalid deploy key filename for '$name'" >&2
           exit 1
           ;;
+        config|known_hosts|known_hosts.old|authorized_keys|authorized_keys2|environment|rc|id_*)
+          echo "sandbox-projects: refusing reserved SSH filename '$generic'" >&2
+          exit 1
+          ;;
       esac
       if [ -e "$staging/$generic" ]; then
         echo "sandbox-projects: duplicate deploy key filename '$generic'" >&2
+        exit 1
+      fi
+      owned=0
+      case " $old_keys " in
+        *" $generic "*) owned=1 ;;
+      esac
+      if { [ -e "$keydir/$generic" ] || [ -L "$keydir/$generic" ]; } && [ "$owned" -ne 1 ]; then
+        echo "sandbox-projects: refusing to overwrite unmanaged SSH file '$generic'" >&2
         exit 1
       fi
       jq -er --arg key "$name" \
@@ -222,16 +240,16 @@ let
         echo "sandbox-projects: invalid repository '$repo' for deploy key '$name'" >&2
         exit 1
       fi
+      if [ -n "''${seen_repo_keys[$map_key]+set}" ]; then
+        echo "sandbox-projects: duplicate deploy key repository mapping for '$name'" >&2
+        exit 1
+      fi
+      seen_repo_keys["$map_key"]="1"
       printf '%s %s\n' "$map_key" "$generic" >> "$map_stage"
     done
 
     map=${lib.escapeShellArg sshMapFile}
     map_tmp="$map.tmp"
-    managed_file=${lib.escapeShellArg cfg.managedKeysFile}
-    old_keys=""
-    if [ -r "$managed_file" ]; then
-      old_keys=$(cat "$managed_file")
-    fi
 
     # Everything staged and validated; now replace live state.
     for generic in $new_keys; do
@@ -258,13 +276,15 @@ let
     set -eu
     umask 077
     export GIT_TERMINAL_PROMPT=0
-    host=$(cat ${lib.escapeShellArg cfg.hostnameFile})
-    host=$(printf '%s' "$host" | cut -d. -f1)
     status_file=${lib.escapeShellArg cfg.statusFile}
-    : > "$status_file"
+    printf 'in-progress\n' > "$status_file"
+    failure_count=0
     record_failure() {
+      failure_count=$((failure_count + 1))
       printf '%s\n' "$1" >> "$status_file"
     }
+    host=$(cat ${lib.escapeShellArg cfg.hostnameFile})
+    host=$(printf '%s' "$host" | cut -d. -f1)
     shq() {
       printf '%q' "$1"
     }
@@ -282,12 +302,15 @@ let
       .name == $host and
       (.projects | type == "array") and
       all(.projects[];
-        (.name | type == "string") and
-        (.repo | type == "string") and
-        (.path | type == "string") and
+        ((.name | type == "string") and ((.name | contains("\u0000")) | not)) and
+        ((.repo | type == "string") and ((.repo | contains("\u0000")) | not)) and
+        ((.path | type == "string") and ((.path | contains("\u0000")) | not)) and
         ((.branches // ["master", "dev"]) |
           (type == "array") and
-          all(.[]; (type == "string") and (length > 0)))
+          all(.[];
+            (type == "string") and
+            (length > 0) and
+            ((contains("\u0000")) | not)))
       )
     ' "$secret" >/dev/null; then
       record_failure "invalid project manifest for $host"
@@ -296,12 +319,26 @@ let
     fi
     git_ssh=${lib.escapeShellArg gitSshCommand}
 
-    declare -A seen_destinations=()
+    path_inside() {
+      local child="$1"
+      local parent="$2"
+      [ "$child" != "$parent" ] || return 1
+      case "$child" in
+        "$parent"/*) return 0 ;;
+      esac
+      return 1
+    }
+
+    declare -a reserved_paths=()
+    declare -a reserved_kinds=()
+    declare -a reserved_labels=()
 
     reserve_destination() {
-      local label="$1"
-      local dest="$2"
+      local kind="$1"
+      local label="$2"
+      local dest="$3"
       local resolved=""
+      local i="" existing="" ancestor_kind="" desc_kind=""
       case "$dest" in
         /projects/*) ;;
         *)
@@ -319,12 +356,32 @@ let
           return 1
           ;;
       esac
-      if [ -n "''${seen_destinations[$resolved]+set}" ]; then
-        echo "sandbox-projects-enroll: duplicate $label for $project_name: collides with ''${seen_destinations[$resolved]}" >&2
-        record_failure "duplicate $label for $project_name"
+      for i in "''${!reserved_paths[@]}"; do
+        existing="''${reserved_paths[$i]}"
+        if [ "$resolved" = "$existing" ]; then
+          echo "sandbox-projects-enroll: duplicate $label for $project_name: collides with ''${reserved_labels[$i]}" >&2
+          record_failure "duplicate $label for $project_name"
+          return 1
+        fi
+        if path_inside "$resolved" "$existing"; then
+          ancestor_kind="''${reserved_kinds[$i]}"
+          desc_kind="$kind"
+        elif path_inside "$existing" "$resolved"; then
+          ancestor_kind="$kind"
+          desc_kind="''${reserved_kinds[$i]}"
+        else
+          continue
+        fi
+        if [ "$ancestor_kind" = "project" ] && [ "$desc_kind" = "checkout" ]; then
+          continue
+        fi
+        echo "sandbox-projects-enroll: nested $label for $project_name: collides with ''${reserved_labels[$i]}" >&2
+        record_failure "nested $label for $project_name: collides with ''${reserved_labels[$i]}"
         return 1
-      fi
-      seen_destinations["$resolved"]="$label"
+      done
+      reserved_paths+=("$resolved")
+      reserved_kinds+=("$kind")
+      reserved_labels+=("$label")
       return 0
     }
 
@@ -339,10 +396,10 @@ let
           exit 1
         fi
       done < <(printf '%s' "$project_json" | jq -j '(.branches // ["master", "dev"])[] | . + "\u0000"')
-      reserve_destination "project path" "$project_root" || exit 1
-      reserve_destination "bare repository path" "$project_root/repo.git" || exit 1
+      reserve_destination "project" "project path" "$project_root" || exit 1
+      reserve_destination "checkout" "bare repository path" "$project_root/repo.git" || exit 1
       while IFS= read -r -d "" branch; do
-        reserve_destination "worktree path for $branch" "$project_root/$branch" || exit 1
+        reserve_destination "checkout" "worktree path for $branch" "$project_root/$branch" || exit 1
       done < <(printf '%s' "$project_json" | jq -j '(.branches // ["master", "dev"])[] | . + "\u0000"')
     done < <(jq -c '.projects[]' "$secret")
 
@@ -573,7 +630,7 @@ let
       fi
     done < <(jq -c '.projects[]' "$secret")
 
-    if [ -s "$status_file" ]; then
+    if [ "$failure_count" -gt 0 ]; then
       echo "sandbox-projects-enroll: completed with errors; see $status_file" >&2
       exit 1
     fi
@@ -620,7 +677,7 @@ in
     statusFile = lib.mkOption {
       type = lib.types.str;
       default = "/run/sandbox/projects-status";
-      description = "Runtime status file recording enrollment failures; 'ok' on full success.";
+      description = "Runtime status file recording enrollment progress/failures; starts as 'in-progress' and becomes 'ok' only on full success.";
     };
 
     managedKeysFile = lib.mkOption {
@@ -685,7 +742,9 @@ in
         User = cfg.user;
         Group = cfg.group;
         WorkingDirectory = "/projects";
-        TimeoutStartSec = "240";
+        # Enrollment may run many bounded Git operations; leave enough budget
+        # for the batch while the status file remains in-progress on interruption.
+        TimeoutStartSec = "1h";
       };
       script = "exec ${enrollScript}";
     };
