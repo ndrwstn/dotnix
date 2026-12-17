@@ -50,15 +50,18 @@ Per-sandbox configurations:
 
 Each sandbox age bundle is encrypted to Austin and that sandbox's host key.
 
-The generic template disables NixOS SSH host-key generation. The per-clone host
-key is supplied by cloud-init and persisted in `/persist` before sshd starts.
-The host key must already exist at
-`/persist/etc/ssh/ssh_host_ed25519_key` before the first activation of a
-per-host generation, because agenix activation runs before cloud-init on boot:
-fresh clones boot the generic template, finish cloud-init, and then switch to
-the matching per-sandbox configuration. Authorized client SSH keys are managed
-by the flake. The sandbox bootstrap and Proxmox control-plane steps are private
-operator responsibilities, not part of this repository.
+The generic template disables NixOS SSH host-key generation. Cloud-init stages
+the per-clone host key on tmpfs at `/run/sandbox-bootstrap/ssh_host_ed25519_key`;
+the `sandbox-ssh-host-key` unit is required before `sshd`, runs after
+`cloud-init.service`, and conditionally persists it to
+`/persist/etc/ssh/ssh_host_ed25519_key` (accepting an existing matching key,
+failing closed without overwrite on mismatch or missing input). The host key
+must already exist at `/persist/etc/ssh/ssh_host_ed25519_key` before the first
+activation of a per-host generation, because agenix activation runs before
+cloud-init on boot: fresh clones boot the generic template, finish cloud-init,
+and then switch to the matching per-sandbox configuration. Authorized client SSH
+keys are managed by the flake. The sandbox bootstrap and Proxmox control-plane
+steps are private operator responsibilities, not part of this repository.
 
 ## Services
 
