@@ -42,7 +42,6 @@ let
         echo "git-ssh: cannot parse repository path from '$last'" >&2
         exit 1
       fi
-      path="''${path#/}"
       path="''${path%.git}"
       host=""
       port=""
@@ -142,9 +141,12 @@ let
     fi
 
     normalize_repo() {
-      local repo="$1" host_part path_part rest port_part
+      local repo="$1" host_part path_part rest port_part host_name
       case "$repo" in
         ssh://*)
+          case "$repo" in
+            *%*) return 1 ;;
+          esac
           rest="''${repo#ssh://}"
           case "$rest" in
             */*) ;;
@@ -152,7 +154,7 @@ let
           esac
           host_part="''${rest%%/*}"
           host_part="''${host_part#*@}"
-          path_part="''${rest#*/}"
+          path_part="/''${rest#*/}"
           ;;
         *://*)
           return 1
@@ -182,22 +184,47 @@ let
       case "$host_part" in
         \[*\]:*)
           port_part="''${host_part##*\]:}"
-          host_part="''${host_part#\[}"
-          host_part="''${host_part%%\]:*}"
-          host_part="[$host_part]:$port_part"
+          host_name="''${host_part#\[}"
+          host_name="''${host_name%%\]:*}"
+          if [ -z "$host_name" ] || [ -z "$port_part" ]; then
+            return 1
+          fi
+          case "$port_part" in
+            *[!0-9]*) return 1 ;;
+          esac
+          host_part="[$host_name]:$port_part"
           ;;
         \[*\])
-          host_part="''${host_part#\[}"
-          host_part="''${host_part%\]}"
-          host_part="[$host_part]"
+          host_name="''${host_part#\[}"
+          host_name="''${host_name%\]}"
+          if [ -z "$host_name" ]; then
+            return 1
+          fi
+          host_part="[$host_name]"
           ;;
         *:*:*)
+          if [ -z "$host_part" ]; then
+            return 1
+          fi
           host_part="[$host_part]"
           ;;
+        *:*)
+          host_name="''${host_part%%:*}"
+          port_part="''${host_part#*:}"
+          if [ -z "$host_name" ] || [ -z "$port_part" ]; then
+            return 1
+          fi
+          case "$port_part" in
+            *[!0-9]*) return 1 ;;
+          esac
+          host_part="$host_name:$port_part"
+          ;;
+        "")
+          return 1
+          ;;
       esac
-      path_part="''${path_part#/}"
       path_part="''${path_part%.git}"
-      if [ -z "$host_part" ] || [ -z "$path_part" ]; then
+      if [ -z "$host_part" ] || [ -z "$(printf '%s' "$path_part" | tr -d '/')" ]; then
         return 1
       fi
       printf '%s/%s\n' "$host_part" "$path_part"
