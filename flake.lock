@@ -227,11 +227,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797455234,
-        "narHash": "sha256-vpzNoFPDOjyIXZ/MxGOhmUAcy1J8mCK9zMBfc6n6hc0=",
+        "lastModified": 1797531854,
+        "narHash": "sha256-p3qBdAGRcyWpiJ4u8AUdir5z9BOar403oAO2TwASO/U=",
         "owner": "natsukium",
         "repo": "mcp-servers-nix",
-        "rev": "a7a87c2a104f3705dcaa7381ddfa998366fd3f1f",
+        "rev": "a325d17973aba2dc78ce57dbe1c9cd6d7007304c",
         "type": "github"
       },
       "original": {
@@ -290,11 +290,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1797464682,
-        "narHash": "sha256-svuC/lvjt0yq41jqaOBDCyx/NoWKncQsnPczKTSfa1w=",
+        "lastModified": 1797536852,
+        "narHash": "sha256-p/8+oZa8STmtWgwwdbQB2iyOWDHVhMdqc/2b9HdD/Gg=",
         "owner": "ndrwstn",
         "repo": "nixautopkgs",
-        "rev": "ed4fbc8b291bef88931eba2f66b29455604cec9a",
+        "rev": "25e97436135c3e33b3de62e58b51db6d54c90486",
         "type": "github"
       },
       "original": {
@@ -615,11 +615,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796501091,
-        "narHash": "sha256-6g+sa2+iB1lZBZXg9YZsw7eeGChYrDhhN7AvnyGydbk=",
+        "lastModified": 1797436978,
+        "narHash": "sha256-zHrMF/L9yLRh74QnH6jRcxFpmd8xzcZkxf63DGRlSfw=",
         "owner": "ndrwstn",
         "repo": "vaultconnect",
-        "rev": "99f95d4427c6efd21f1791692f8c24592f4ac5ec",
+        "rev": "efd5c39644b0280b81427aeef0cb1784ff264c8e",
         "type": "github"
       },
       "original": {
