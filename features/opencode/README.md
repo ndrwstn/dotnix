@@ -88,6 +88,7 @@ state persists under `/persist/home/austin/.local/state/opencode/service.json`.
 The pinned OpenCode CLI takes the password as a command-line argument, so it is
 briefly visible in process arguments to same-user processes in the guest while
 that command runs; this is guest-runtime exposure only, not a Nix/Cachix path.
+Passwords must be nonempty strings without NUL or control characters.
 
 ## Connecting
 
