@@ -612,7 +612,6 @@ let
       mv "$CONFIG_TEMP" "$CONFIG_FILE"
       chmod 600 "$CONFIG_FILE"
       echo "Config deployed successfully"
-      echo "API key: $API_KEY"
     else
       # Clean up temp file if no changes
       rm -f "$CONFIG_TEMP"
