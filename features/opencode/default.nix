@@ -117,7 +117,6 @@ in
       jq
       ripgrep
       sqlite
-      tmux
       gh
       tea
       unzip

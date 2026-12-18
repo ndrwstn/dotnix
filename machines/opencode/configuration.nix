@@ -442,7 +442,7 @@ in
   ];
 
   # Keep the virtual profile desktop-free while providing a usable SSH shell.
-  home-manager.users.austin = mkForce ({ config, ... }: {
+  home-manager.users.austin = mkForce ({ config, lib, ... }: {
     home = {
       username = "austin";
       homeDirectory = "/home/austin";
@@ -452,7 +452,22 @@ in
     xdg.enable = true;
     programs = {
       home-manager.enable = true;
-      zsh.enable = true;
+      zsh = {
+        enable = true;
+        autosuggestion.enable = true;
+        syntaxHighlighting.enable = true;
+        initContent = lib.mkAfter ''
+          # Rex prepends its own CLI to PATH, but Nix rebuilds PATH in every shell.
+          if [[ -n "''${REX_BIN_DIR:-}" ]]; then
+            export PATH="$REX_BIN_DIR:$PATH"
+          fi
+        '';
+      };
+      bat.enable = true;
+      rex = {
+        enable = true;
+        config = ../../users/austin/rex/init.lua;
+      };
       ssh = {
         enable = true;
         enableDefaultConfig = false;
@@ -508,6 +523,14 @@ in
     # Run the personal Rex server for this account. Linger is enabled in the
     # system configuration above so it survives logout and VM boot.
     services.rex.enable = true;
+
+    # Reload after the config symlink is in place. If no server is running,
+    # the config will be read the next time Rex starts.
+    home.activation.rexConfigReload = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      if [ -x ${lib.escapeShellArg "${config.programs.rex.package}/bin/rex"} ]; then
+        ${lib.escapeShellArg "${config.programs.rex.package}/bin/rex"} config reload --autostart=false >/dev/null 2>&1 || true
+      fi
+    '';
 
     # Non-interactive SSH does not source the Home Manager profile, but Rex
     # checks ~/.local/bin explicitly for its CLI.
