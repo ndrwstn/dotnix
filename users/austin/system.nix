@@ -1,6 +1,6 @@
 # users/austin/system.nix
 # System-level account declaration for Austin.
-{ pkgs, lib, ... }:
+{ pkgs, lib, config, ... }:
 {
   # The secret module is always composed with Austin's system account, but its
   # payload declarations are role-gated inside users/austin/secrets.nix.
@@ -15,7 +15,8 @@
     isNormalUser = true;
     extraGroups = [ "networkmanager" "wheel" "plugdev" ];
     home = "/home/austin";
-    hashedPassword = "$6$5PZLg16IXRSJaLiI$bU8OB6wng7ZvQcrkpX/x5pjX2GegtYN.YUIAibPvAtVq/nyGwfjLyGwV5GR2LCnEqytFzxxer6.fhAhO7G8lD1";
+  } // lib.optionalAttrs (config.age.secrets ? login-password-austin) {
+    hashedPasswordFile = config.age.secrets.login-password-austin.path;
   } // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
     home = "/Users/austin";
   };

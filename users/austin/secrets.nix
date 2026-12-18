@@ -4,9 +4,19 @@
 
 let
   workstation = builtins.elem (config._astn.machine.role or "") [ "desktop" "laptop" ];
+  linuxWorkstation = workstation && !pkgs.stdenv.isDarwin;
 in
 {
   age.secrets = lib.mkIf workstation {
+    # Linux login password hash. Sandboxes use passwordless autologin and
+    # Darwin accounts do not use this declarative hash.
+    login-password-austin = lib.mkIf linuxWorkstation {
+      file = ../../secrets/login/password-austin.age;
+      owner = "root";
+      group = "root";
+      mode = "0400";
+    };
+
     syncthing = {
       file = ../../secrets/syncthing/config-shared.age;
       mode = "0400";

@@ -226,6 +226,7 @@ in
   # authentication is independent of the hash; the Proxmox console gets a
   # recovery shell through autologin.
   users.users.austin.hashedPassword = mkForce null;
+  users.users.austin.hashedPasswordFile = mkForce null;
   services.getty.autologinUser = "austin";
 
   # Keep the Rex personal server alive while the agent is logged out; the
