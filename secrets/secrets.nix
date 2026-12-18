@@ -39,6 +39,13 @@ in
   # Shared general secrets (all machines)
   "general.age".publicKeys = allUsers ++ activeMachines;
 
+  # Linux login password hashes. Only machines that provision the account and
+  # decrypt the payload at activation are recipients; sandboxes and Darwin
+  # machines have no declarative login password.
+  "login/password-austin.age".publicKeys =
+    allUsers ++ [ silver siberia molybdenum naphthalene ];
+  "login/password-jessica.age".publicKeys =
+    allUsers ++ [ silver siberia ];
 
   # SSH machine-specific private keys (new pattern)
   "ssh/machine-monaco.age".publicKeys = allUsers ++ [ monaco ];

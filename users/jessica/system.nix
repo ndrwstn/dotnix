@@ -1,7 +1,9 @@
 # users/jessica/system.nix
 # System-level account declaration for Jessica.
-{ pkgs, lib, ... }:
+{ pkgs, lib, config, ... }:
 {
+  imports = [ ./secrets.nix ];
+
   users.users.jessica = {
     description = "Jessica Hirschhorn";
     home =
@@ -11,6 +13,7 @@
   } // lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin) {
     isNormalUser = true;
     extraGroups = [ "networkmanager" ];
-    hashedPassword = "$6$CXDT2agbjBSyDEnL$VDtjFbPcD20UWSSOj/h2rrYq/SteAkYBZcQn2N7/8fQpgEJKkxR9MbGokLwUjWvslAcwRDIVUcyOg.0neMFMK1";
+  } // lib.optionalAttrs (config.age.secrets ? login-password-jessica) {
+    hashedPasswordFile = config.age.secrets.login-password-jessica.path;
   };
 }
