@@ -14,27 +14,31 @@ let
 in
 {
   system.activationScripts.postActivation.text = lib.mkAfter ''
-    if [ ! -f "${printerSecretPath}" ]; then
-      echo "Printer secret ${printerSecretPath} not found; skipping printer setup."
-      exit 0
-    fi
+    configure_printer() {
+      if [ ! -f "${printerSecretPath}" ]; then
+        echo "Printer secret ${printerSecretPath} not found; skipping printer setup."
+        return 0
+      fi
 
-    printerUri="$(${pkgs.jq}/bin/jq -r '.printers.${printerKey}.uri' "${printerSecretPath}")"
-    if [ -z "$printerUri" ] || [ "$printerUri" = "null" ]; then
-      echo "Printer URI not found in ${printerSecretPath}; skipping printer setup."
-      exit 0
-    fi
+      printerUri="$(${pkgs.jq}/bin/jq -r '.printers.${printerKey}.uri' "${printerSecretPath}")"
+      if [ -z "$printerUri" ] || [ "$printerUri" = "null" ]; then
+        echo "Printer URI not found in ${printerSecretPath}; skipping printer setup."
+        return 0
+      fi
 
-    if ! ${pkgs.nmap}/bin/ncat -z -w ${toString printerConnectionTimeout} "${printerHost}" "${printerPort}"; then
-      echo "${printerUnavailableMessage}"
-      exit 0
-    fi
+      if ! ${pkgs.nmap}/bin/ncat -z -w ${toString printerConnectionTimeout} "${printerHost}" "${printerPort}"; then
+        echo "${printerUnavailableMessage}"
+        return 0
+      fi
 
-    if /usr/sbin/lpadmin -p "${printerName}" -v "$printerUri" -m everywhere -E; then
-      /usr/sbin/lpadmin -d "${printerName}" || \
-        echo "Info: Could not set ${printerName} as the default printer."
-    else
-      echo "Info: Could not configure ${printerName}; skipping printer setup."
-    fi
+      if /usr/sbin/lpadmin -p "${printerName}" -v "$printerUri" -m everywhere -E; then
+        /usr/sbin/lpadmin -d "${printerName}" || \
+          echo "Info: Could not set ${printerName} as the default printer."
+      else
+        echo "Info: Could not configure ${printerName}; skipping printer setup."
+      fi
+    }
+
+    configure_printer
   '';
 }
