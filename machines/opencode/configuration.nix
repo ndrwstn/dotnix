@@ -128,6 +128,17 @@ in
 
   nixpkgs.overlays = [ parallelImageBuildOverlay ];
 
+  # GRUB's live installer resolves /nix/store and /boot through the sandbox's
+  # bind mounts and drops the bind mount root when generating paths, producing
+  # ($drive)/store/... and ($drive)//...  Normalize them back to the on-disk
+  # paths after each install so a per-sandbox switch remains bootable.
+  boot.loader.grub.extraInstallCommands = ''
+    ${pkgs.gnused}/bin/sed -i -E \
+      -e 's|\(([^)]*)\)/store/|(\1)/nix/store/|g' \
+      -e 's|\(([^)]*)\)//|(\1)/boot/|g' \
+      /boot/grub/grub.cfg
+  '';
+
   # Clones receive their final hostname from Proxmox cloud-init.
   networking.hostName = mkDefault "opencode";
 
