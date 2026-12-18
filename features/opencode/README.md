@@ -65,20 +65,28 @@ and then switch to the matching per-sandbox configuration. Authorized client SSH
 keys are managed by the flake. The sandbox bootstrap and Proxmox control-plane
 steps are private operator responsibilities, not part of this repository.
 
-Cloud-init seed rollout is a separate gate from upgrading the Nix generation.
+Cloud-init is persistent per-clone configuration rather than a one-time seed.
+Each sandbox's versioned vendor snippet lives in Proxmox snippet storage under
+the flat filename `nix-opencode-sandbox-<host>-<UTC YYYYMMDDHHMMSS>.yaml`
+(Proxmox does not allow nested directories in snippet volume IDs) and remains
+attached through `cicustom` for the VM's lifetime. On every boot cloud-init
+replays the same key to tmpfs; `sandbox-ssh-host-key` accepts it only when it
+matches the persistent `/persist` key and deletes the tmpfs copy. There is no
+seed-retirement phase or post-bootstrap seed rebuild. Upload a new timestamped
+snippet only when its contents change (for example host-key rotation), update
+the VM's `cicustom` reference and regenerate its cloud-init drive, verify the
+resulting boot, then delete the previous version.
+
 An old snippet that writes directly to `/persist` bypasses the
-`sandbox-ssh-host-key` installer; replace and regenerate any such seed with a
-staging-only snippet before booting the revised generation. The private
-controller must verify the staged host key matches the target's declared public
-recipient and pin first SSH contact to that key with
-`StrictHostKeyChecking=yes` (no `accept-new`, `ssh-keyscan`, or guest-agent
-discovery), so a wrong-sandbox key stops before provisioning or activation.
-After bootstrap, remove the secret-bearing vendor data, regenerate the seed
-while retaining ordinary hostname and network metadata, reboot, and verify the
-fingerprint and agenix again. For existing `epinephrine` and `aldosterone`
-guests, verify the persisted host key against the updated recipient pin before
-switching; if it differs, stop and use an explicit rekey or reprovision path
-rather than overwriting the persisted key.
+`sandbox-ssh-host-key` installer; replace any such seed with a staging-only
+snippet before booting the revised generation. The private controller must
+verify the staged host key matches the target's declared public recipient and
+pin first SSH contact to that key with `StrictHostKeyChecking=yes` (no
+`accept-new`, `ssh-keyscan`, or guest-agent discovery), so a wrong-sandbox key
+stops before provisioning or activation. For existing `epinephrine` and
+`aldosterone` guests, verify the persisted host key against the updated
+recipient pin before switching; if it differs, stop and use an explicit rekey
+or reprovision path rather than overwriting the persisted key.
 
 ## Services
 
