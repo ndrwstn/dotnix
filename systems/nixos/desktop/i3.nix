@@ -14,4 +14,11 @@ lib.mkIf (builtins.elem "i3" config._astn.machine.windowManagers) {
       i3status
     ];
   };
+
+  # Lock on X idle and before sleep, and handle loginctl lock-session.
+  programs.i3lock.enable = true;
+  programs.xss-lock = {
+    enable = true;
+    lockerCommand = "${pkgs.i3lock}/bin/i3lock";
+  };
 }

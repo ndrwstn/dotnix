@@ -24,6 +24,7 @@ lib.mkMerge [
   })
   (import ./waybar.nix { inherit pkgs unstable lib config; })
   (import ./wlogout.nix { inherit pkgs unstable lib config; })
+  (import ./idle.nix { inherit pkgs config; })
   (import ./awww.nix { inherit pkgs unstable lib config; })
   (import ./matugen.nix { inherit pkgs unstable lib config; })
   (import ./windows.nix { inherit pkgs unstable lib config; })

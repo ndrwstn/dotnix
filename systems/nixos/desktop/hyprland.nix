@@ -9,6 +9,10 @@ lib.mkIf (builtins.elem "hyprland" config._astn.machine.windowManagers) {
   # Hyprland and Wayland support - module handles package and portal automatically.
   programs.hyprland.enable = true;
 
+  # Lock screen and idle daemon; hyprlock also registers its PAM service.
+  programs.hyprlock.enable = true;
+  services.hypridle.enable = true;
+
   # Use GDM as the display manager (enabled in systems/nixos/desktop/default.nix).
   # GDM will automatically detect and show Hyprland as a session option.
 

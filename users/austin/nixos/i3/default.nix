@@ -39,7 +39,7 @@ let
   audioControlPackage = pkgs.pavucontrol;
   i3SystemMenuScript = pkgs.writeShellScriptBin "i3-system-menu" ''
     ${pkgs.i3}/bin/i3-nagbar -t warning -m 'System' \
-      -B 'Lock' '${pkgs.i3lock}/bin/i3lock' \
+      -B 'Lock' '${pkgs.systemd}/bin/loginctl lock-session' \
       -B 'Logout' '${pkgs.i3}/bin/i3-msg exit' \
       -B 'Sleep' '${pkgs.systemd}/bin/systemctl suspend' \
       -B 'Hibernate' '${pkgs.systemd}/bin/systemctl hibernate' \
@@ -103,6 +103,14 @@ in
           }
           {
             command = "${pkgs.runtimeShell} -lc 'test -f \"$HOME/.background-image\" && ${pkgs.feh}/bin/feh --bg-fill \"$HOME/.background-image\" || true'";
+            notification = false;
+          }
+          {
+            command = "${pkgs.xorg.xset}/bin/xset s 300 0";
+            notification = false;
+          }
+          {
+            command = "${pkgs.xorg.xset}/bin/xset +dpms dpms 0 0 600";
             notification = false;
           }
         ];

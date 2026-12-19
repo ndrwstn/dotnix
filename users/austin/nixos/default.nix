@@ -59,6 +59,21 @@ lib.mkMerge [
     };
   })
 
+  # GNOME: lock after five minutes of idle and immediately on screen blank;
+  # GNOME's power/screensaver integration locks before suspend and hibernate.
+  (lib.mkIf (hasWindowManager "gnome") {
+    dconf.settings = {
+      "org/gnome/desktop/session" = {
+        idle-delay = lib.hm.gvariant.mkUint32 300;
+      };
+      "org/gnome/desktop/screensaver" = {
+        lock-enabled = true;
+        lock-delay = lib.hm.gvariant.mkUint32 0;
+        idle-activation-enabled = true;
+      };
+    };
+  })
+
   # nixos packages
   (import ./packages.nix { inherit config pkgs unstable; })
 
