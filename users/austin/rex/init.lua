@@ -4,12 +4,6 @@
 -- versioned JSON spec into a Rex session. It deliberately contains no project
 -- paths or project names.
 
--- Sandbox hosts. Keep the labels in sync with the per-sandbox NixOS configurations.
-rex.host({
-	label = "epinephrine",
-	endpoint = "ssh://austin@epinephrine.impetuo.us",
-})
-
 local SPEC_VERSION = 1
 local MAX_IDEMPOTENCY_KEY = 128
 local SHELL_FLAVOR = "com.superlogical.terminal.shell"

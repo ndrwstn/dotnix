@@ -1,6 +1,6 @@
 # SSH configuration for austin user - Combined data and configuration
 # This file contains all SSH-related data and configuration logic in a single place
-{ lib, pkgs, hostName ? "", ... }:
+{ lib, pkgs, hostName ? "", sandboxHosts ? [ ], ... }:
 
 let
   # ============================================================================
@@ -290,6 +290,14 @@ let
     IdentitiesOnly = true;
   };
 
+  sandboxSshBlocks = lib.listToAttrs (lib.concatMap
+    (host:
+      lib.optionals (host.access.ssh or false) [
+        { name = host.name; value = sandboxSshSettings; }
+        { name = "${host.name}.impetuo.us"; value = sandboxSshSettings; }
+      ])
+    sandboxHosts);
+
   # Get current machine configuration
   currentMachine = getCurrentMachine hostName;
 
@@ -331,16 +339,13 @@ in
       "Match host * exec \"test -z $SSH_CONNECTION\"" = {
         IdentityAgent = "~/.ssh/rbw-agent.sock";
       };
-    } // generateMatchBlocks sshMatches // lib.optionalAttrs pkgs.stdenv.isDarwin {
+    } // generateMatchBlocks sshMatches // lib.optionalAttrs pkgs.stdenv.isDarwin (sandboxSshBlocks // {
       # OpenCode/Rex sandbox VMs live on the isolated VLAN. Use the personal
-      # key from rbw so the sandbox is reachable from the Mac without adding
-      # a machine-specific key to the repo.
+      # key from rbw so named sandboxes (selected via metadata access.ssh) and
+      # ad-hoc VLAN addresses are reachable from the Mac without adding a
+      # machine-specific key to the repo.
       "10.1.50.*" = sandboxSshSettings;
-      "epinephrine" = sandboxSshSettings;
-      "epinephrine.impetuo.us" = sandboxSshSettings;
-      "aldosterone" = sandboxSshSettings;
-      "aldosterone.impetuo.us" = sandboxSshSettings;
-    } // {
+    }) // {
       # Manual "*" block with only desired defaults (no multiplexing options)
       "*" = {
         ForwardAgent = false;

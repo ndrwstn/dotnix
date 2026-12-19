@@ -33,6 +33,24 @@
           type = lib.types.listOf (lib.types.enum [ "gnome" "hyprland" "i3" ]);
           default = [ "gnome" "hyprland" ];
         };
+        access = lib.mkOption {
+          type = lib.types.submodule {
+            options = {
+              ssh = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = "Generate ordinary SSH client aliases for this machine.";
+              };
+              rex = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = "Register this machine as a Rex host.";
+              };
+            };
+          };
+          default = { };
+          description = "Client-side connection inventory opt-in.";
+        };
       };
       options.presets = {
         gui.enable = lib.mkOption {

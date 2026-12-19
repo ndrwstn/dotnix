@@ -5,4 +5,7 @@
   features = [ "opencode" "impermanence" "sandbox-projects" ];
   users = [ "austin" ];
   windowManagers = [ ];
+  access = {
+    ssh = true;
+  };
 }

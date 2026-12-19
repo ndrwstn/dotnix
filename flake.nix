@@ -163,6 +163,25 @@
       # inferred from configuration comments or system-name regexes.
       machineMetadata = name: import (./machines + "/${name}/metadata.nix");
 
+      # Client-side connection inventory derived from machine metadata.
+      sandboxHosts =
+        let
+          entries = map
+            (name:
+              let
+                access = (machineMetadata name).access or { };
+              in
+              {
+                inherit name;
+                access = {
+                  ssh = access.ssh or false;
+                  rex = access.rex or false;
+                };
+              })
+            validMachines;
+        in
+        builtins.filter (host: host.access.ssh || host.access.rex) entries;
+
       # Common system configuration based on OS type
       systemConfig = type:
         {
@@ -249,7 +268,7 @@
                   else usersDir + "/${user}";
               in
               import userProfile {
-                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported;
+                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported sandboxHosts;
               };
           };
 

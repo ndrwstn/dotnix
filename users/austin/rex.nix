@@ -2,9 +2,22 @@
 #
 # Installs the Rex CLI and a generic, TV-facing action. Project metadata and
 # layouts stay in TV; this module deliberately contains no workspace paths.
-{ config, pkgs, lib, rex ? null, rexSupported ? false, ... }:
+{ config, pkgs, lib, rex ? null, rexSupported ? false, sandboxHosts ? [ ], ... }:
 let
   supported = rex != null && rexSupported;
+
+  rexHostBlocks = lib.concatMapStrings
+    (host: ''
+      rex.host({
+        label = "${host.name}",
+        endpoint = "ssh://austin@${host.name}.impetuo.us",
+      })
+
+    '')
+    (builtins.filter (host: host.access.rex or false) sandboxHosts);
+
+  rexConfig = pkgs.writeText "rex-init.lua"
+    (rexHostBlocks + builtins.readFile ./rex/init.lua);
 
   # Prefer the CLI bundled with the macOS app so config reloads target the
   # server that is actually running. On Linux use the packaged CLI.
@@ -18,7 +31,7 @@ in
 lib.optionalAttrs supported {
   programs.rex = {
     enable = true;
-    config = ./rex/init.lua;
+    config = rexConfig;
   };
 
   programs.zsh.initContent = lib.mkAfter ''

@@ -11,6 +11,7 @@
 , hostName ? "unknown"
 , rex ? null
 , rexSupported ? false
+, sandboxHosts ? [ ]
 , ...
 }:
 let
@@ -435,7 +436,7 @@ lib.mkMerge [
   (import ./cleverswitch.nix { inherit config autopkgs hostName lib pkgs; })
 
   # Import SSH configuration
-  (import ./ssh.nix { inherit config pkgs lib hostName; })
+  (import ./ssh.nix { inherit config pkgs lib hostName sandboxHosts; })
 
 
   # Import Ghostty terminal configuration
@@ -445,7 +446,7 @@ lib.mkMerge [
   (import ./tmux.nix { inherit config pkgs lib; })
 
   # Import Rex terminal multiplexer support
-  (import ./rex.nix { inherit config pkgs lib rex rexSupported hostName; })
+  (import ./rex.nix { inherit config pkgs lib rex rexSupported hostName sandboxHosts; })
 
   # Import sesh session manager
   (import ./sesh.nix { inherit config pkgs lib; })
