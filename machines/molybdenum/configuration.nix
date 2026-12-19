@@ -7,8 +7,6 @@
   imports = [
     ./secrets.nix
   ];
-  _astn.machine.windowManagers = [ "i3" ];
-
   _astn.presets = {
     graphics.enable = false;
     maker.enable = false;

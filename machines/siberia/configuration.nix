@@ -8,7 +8,6 @@
   imports = [
     ./secrets.nix
   ];
-  _astn.machine.windowManagers = [ "hyprland" "i3" ];
   _astn.presets = {
     graphics.enable = false;
     maker.enable = false;

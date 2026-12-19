@@ -122,8 +122,12 @@ rec {
     ,
     }:
     let
-      # Get all directory names
-      allDirs = builtins.attrNames (builtins.readDir basePath);
+      entries = builtins.readDir basePath;
+
+      # Only real directories are candidates; symlinks are intentionally not
+      # followed so machine entries cannot point outside the tracked tree.
+      allDirs = builtins.attrNames
+        (lib.filterAttrs (_: type: type == "directory") entries);
 
       # Apply exclusions and custom filter
       filteredDirs = builtins.filter
