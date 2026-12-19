@@ -213,6 +213,25 @@
             if builtins.isList features && builtins.all builtins.isString features
             then builtins.filter (feature: featurePath feature == null) features
             else [ ];
+          # remote-builder intentionally has no platform restriction: selecting
+          # it in machine metadata is the explicit approval for that machine to
+          # act as a builder client (Darwin or NixOS).
+          featureRequirements = {
+            airplay = "Linux/NixOS";
+            cachix-push = "Linux/NixOS";
+            impermanence = "Linux/NixOS";
+            opencode = "Linux/NixOS";
+            sandbox-projects = "Linux/NixOS";
+          };
+          incompatibleFeatures =
+            if builtins.isList features && builtins.all builtins.isString features
+            then
+              builtins.filter
+                (feature:
+                  let requirement = featureRequirements.${feature} or null; in
+                  requirement != null && !(nixpkgs.lib.hasSuffix "-linux" system))
+                features
+            else [ ];
           unknownUsers =
             if builtins.isList users && builtins.all builtins.isString users && builtins.isString role
             then
@@ -246,6 +265,9 @@
           throw "Machine '${name}': duplicate entries in metadata.features"
         else if unknownFeatures != [ ] then
           throw "Machine '${name}': unknown feature(s): ${nixpkgs.lib.concatStringsSep ", " unknownFeatures}"
+        else if incompatibleFeatures != [ ] then
+          let feature = builtins.head incompatibleFeatures; in
+          throw "Machine '${name}': feature '${feature}' requires ${featureRequirements.${feature}} (selected system is '${system}')"
         else if !builtins.isList users || !builtins.all builtins.isString users then
           throw "Machine '${name}': metadata.nix must define a list of string 'users'"
         else if hasDuplicates users then
