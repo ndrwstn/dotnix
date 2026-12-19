@@ -9,14 +9,14 @@ let
   # Import our auto-discovery library
   autoDiscovery = import ../../lib/auto-discovery.nix { inherit lib; };
 
-  # Get list of user directories
+  # User directory root
   usersDir = ../../users;
 
-  # Get all user directories
+  # Only users selected for this machine participate in Darwin Homebrew and
+  # system-defaults discovery. Homebrew remains machine-wide: all selected
+  # users' declarations merge into the single global configuration below.
   userDirs = map (user: usersDir + "/${user}")
-    (autoDiscovery.discoverDirectories {
-      basePath = usersDir;
-    });
+    config._astn.machine.users;
 
   # Discover and merge homebrew configurations
   # Probe both layouts: systems/ keeps modules directly, user trees nest
