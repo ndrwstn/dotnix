@@ -36,6 +36,7 @@ darwin-rebuild build --flake .#<hostname>   # macOS machines
 ├── lib/                    # Shared libraries (auto-discovery.nix)
 ├── machines/               # Per-machine configurations
 │   ├── <hostname>/
+│   │   ├── metadata.nix         # Typed machine metadata (required)
 │   │   ├── configuration.nix    # Main machine config
 │   │   ├── secrets.nix         # Machine-specific secrets
 │   │   └── hardware-configuration.nix  # Optional hardware config
@@ -58,16 +59,23 @@ darwin-rebuild build --flake .#<hostname>   # macOS machines
 #### 1. Auto-Discovery System
 The repository uses a custom auto-discovery library (`lib/auto-discovery.nix`) that:
 - Discovers valid machine directories by checking for `configuration.nix`
-- Extracts system types from `_astn.machineSystem` metadata or `SYSTEM_TYPE:` comments
-- Merges configurations from multiple directories using `discoverAndMergeConfigs`
-- Supports case-insensitive directory matching
+- Supports case-insensitive directory matching for discovery
+- Provides `discoverAndMergeConfigs` for layered config discovery (for example Darwin Homebrew/system defaults)
 
 #### 2. Machine Metadata Pattern
-Machines declare their system type using a custom namespace that doesn't affect system configuration:
-```nix
-# Machine metadata (used by flake.nix, does not affect system configuration)
-_astn.machineSystem = "x86_64-linux";  # or "aarch64-darwin"
-```
+Machine composition is declared in `machines/<name>/metadata.nix` and imported by
+`flake.nix` as typed `_astn.machine` metadata. Supported fields include:
+- `system`: `x86_64-linux`, `aarch64-darwin`, or `x86_64-darwin`
+- `role`: `desktop`, `laptop`, `virtual`, or `server`
+- `cacheProfile`: `workstation`, `builder`, or `sandbox`
+- `features`: selected feature modules (for example `opencode`, `airplay`, `remote-builder`, `cachix-push`)
+- `users`: users composed into the machine
+- `windowManagers`: selected desktop session/window manager modules (`gnome`, `hyprland`, `i3`)
+- `access`: client-side connection inventory opt-ins (`ssh`, `rex`)
+
+`flake.nix` uses this metadata to select role modules, feature modules, user
+profiles, and client inventory; it does not infer system type from comments or
+machine names.
 
 #### 3. Modular Configuration Structure
 - **System-level**: Common settings → OS-specific settings → Machine-specific settings
@@ -103,22 +111,32 @@ Use `lib.mkIf` for OS-specific configurations:
 
 #### Import Patterns
 ```nix
+# machines/<name>/metadata.nix
+{
+  system = "x86_64-linux";
+  role = "desktop";
+  cacheProfile = "workstation";
+  features = [ ];
+  users = [ "austin" ];
+  windowManagers = [ ];
+}
+```
+
+```nix
 { config, pkgs, lib, ... }: {
   imports = [
     ./secrets.nix
     ./hardware-configuration.nix  # if exists
   ];
-  
-  # Machine metadata (doesn't affect system config)
-  _astn.machineSystem = "x86_64-linux";
 }
 ```
 
 ## Secrets Management
 
 #### Current Approach
-- The repository uses **agenix** for secret management and recipient definitions
-- Secret payloads are stored as `.age` files in `secrets/`
+- The repository uses **agenix** for system/runtime secret management and recipient definitions
+- Secret payloads are stored as `.age` files in `secrets/` and encrypted to the SSH public keys declared in `secrets/secrets.nix`
+- **rbw** (Bitwarden CLI) manages interactive personal SSH keys and the local SSH agent; it is separate from agenix and does not decrypt system secrets
 - A manual development workflow may still use direct `age` decryption to a temporary `.json` file for easier review/editing
 - Any decrypted `.json` files must remain gitignored and must never be committed
 
@@ -200,15 +218,14 @@ Rewrite them as:
 - For lockfile-only automation, prefer `update(lock): ...`
 - Use `ci(...)` only when the change itself is to CI/workflow/automation code
 - If automation creates a content update, name the commit after the content change rather than the bot that produced it
-- For the Silver Broadcom workflow, prefer `update(insecure/broadcom): update Silver package pin`
+- For the Broadcom pin update, prefer `update(insecure/broadcom): update Silver package pin`
 - Keep commit and PR titles aligned so generated history stays readable
 - Relevant automation currently lives in:
-  - `.github/workflows/update-silver-broadcom.yml`
-  - `scripts/update-silver-broadcom-pin.py`
+  - `.github/workflows/update-flake.yml`
+  - `scripts/update-broadcom-pin.py`
 
 ## Error Handling & Validation
 - Use `lib.warn` for missing optional attributes
-- Provide sensible defaults with `defaultSystemType`
 - Validate file existence with `builtins.pathExists` before importing
 - Use conditional imports for optional configurations
 

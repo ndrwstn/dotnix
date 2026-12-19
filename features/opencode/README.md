@@ -156,8 +156,9 @@ runs.
 The template boots the NixOS generation built into the image. It does not fetch
 or rebuild the flake at boot, and there are no automatic Git sync timers. The
 `opencode-config` boot service only links an existing local config checkout;
-it does not run Git commands, recursively delete paths, or replace non-symlink
-files. `opencode-config-provision.service` is an explicit action that creates
+it performs no network Git synchronization, recursively deletes paths, or
+replaces non-symlink files. Its readiness check only runs a local read-only
+`git submodule status` against an existing checkout. `opencode-config-provision.service` is an explicit action that creates
 a missing fallback config checkout atomically; it does not restart or activate
 services. `sandbox-projects-enroll.service` is an explicit create-only action
 that creates missing project repositories and worktrees (seeding origin
