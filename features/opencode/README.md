@@ -113,7 +113,8 @@ opencode --server http://<vm-ip>:4096
 `opencode-provision` reads `passwords.opencode` from the decrypted sandbox
 secret and runs `opencode service set password` once during provisioning. It
 then restarts `opencode-serve.service` because changing the managed service
-setting stops the server, and waits for the unit to report active. A Nix switch
+setting stops the server, and waits for the unit to be active and a bounded
+localhost HTTP probe to succeed. A Nix switch
 does not apply `passwords.opencode`: after a switch or a bundle password change,
 the controller/operator must deliberately start `opencode-provision.service`
 and perform the final authenticated access/pairing check. The resulting service

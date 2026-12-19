@@ -7,6 +7,7 @@ let
   serviceHome =
     if serviceUser == "opencode" then "/var/lib/opencode" else "/home/${serviceUser}";
   createOpenCodeUser = serviceUser == "opencode";
+  servicePort = 4096;
   configSourceSelector = ''
     checkout_ready() {
       local dir="$1" sub_status=""
@@ -355,7 +356,7 @@ in
           "XDG_DATA_HOME=${serviceHome}/.local/share"
           "XDG_STATE_HOME=${serviceHome}/.local/state"
         ];
-        ExecStart = "${opencode}/bin/opencode serve --service --hostname 0.0.0.0 --port 4096";
+        ExecStart = "${opencode}/bin/opencode serve --service --hostname 0.0.0.0 --port ${toString servicePort}";
         Restart = "on-failure";
         ReadWritePaths = [ "/projects" serviceHome ];
       } // lib.optionalAttrs createOpenCodeUser {
@@ -373,7 +374,7 @@ in
     # check.
     systemd.services.opencode-provision = lib.mkIf (cfg.passwordSecretFile != null) {
       description = "Provision OpenCode service password from the sandbox secret";
-      path = [ pkgs.coreutils pkgs.jq ];
+      path = [ pkgs.coreutils pkgs.curl pkgs.jq ];
       serviceConfig = {
         Type = "oneshot";
         User = serviceUser;
@@ -415,13 +416,15 @@ in
           restart opencode-serve.service
         i=0
         while [ "$i" -lt 20 ]; do
-          if /run/current-system/sw/bin/systemctl is-active --quiet opencode-serve.service; then
+          if /run/current-system/sw/bin/systemctl is-active --quiet opencode-serve.service \
+            && ${pkgs.curl}/bin/curl --silent --output /dev/null --max-time 2 \
+              http://127.0.0.1:${toString servicePort}/ 2>/dev/null; then
             exit 0
           fi
           i=$((i + 1))
           sleep 1
         done
-        echo "opencode-provision: opencode-serve.service did not become active" >&2
+        echo "opencode-provision: opencode-serve.service did not become ready" >&2
         exit 1
       '';
     };
@@ -434,7 +437,11 @@ in
         Group = "projects";
         ExecStart = pkgs.writeShellScript "opencode-sqlite-maintenance" ''
           set -eu
-          ${pkgs.findutils}/bin/find ${serviceHome} -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) \
+          data_dir=${lib.escapeShellArg "${serviceHome}/.local/share/opencode"}
+          if [ ! -d "$data_dir" ]; then
+            exit 0
+          fi
+          ${pkgs.findutils}/bin/find "$data_dir" -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) \
             -exec ${pkgs.sqlite}/bin/sqlite3 '{}' 'PRAGMA optimize;' \;
         '';
       };
