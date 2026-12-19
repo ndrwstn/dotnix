@@ -29,7 +29,13 @@
   systemd.services.NetworkManager.restartIfChanged = false;
   systemd.services."NetworkManager-wait-online".restartIfChanged = false;
 
-  systemd.services.astn-wifi = {
+  # Disabled 2026-12-19: NetworkManager connection profiles are retained
+  # across generations, and this provisioning service is suspected to be
+  # unreliable when existing retained profiles are present. Keep the
+  # implementation intact for a future rework; re-enable only after verifying
+  # its behavior against retained profiles.
+  /*
+    systemd.services.astn-wifi = {
     description = "Provision configured Wi-Fi NetworkManager profiles";
     after = [ "NetworkManager.service" "agenix.service" ];
     requires = [ "NetworkManager.service" ];
@@ -109,5 +115,6 @@
           ipv6.method auto
       done
     '';
-  };
+    };
+  */
 }
