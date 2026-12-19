@@ -1,7 +1,7 @@
 {
   system = "x86_64-linux";
   role = "desktop";
-  features = [ "remote-builder" "cachix-push" ];
+  features = [ "remote-builder" "cachix-push" "airplay" ];
   users = [ "austin" "jessica" ];
   windowManagers = [ "hyprland" "i3" ];
 }
