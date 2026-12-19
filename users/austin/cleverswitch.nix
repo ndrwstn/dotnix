@@ -17,8 +17,6 @@ in
   systemd.user.services.cleverswitch = lib.mkIf (enabled && pkgs.stdenv.isLinux) {
     Unit = {
       Description = "Synchronize Logitech Easy-Switch host changes";
-      After = [ "graphical-session.target" ];
-      Wants = [ "graphical-session.target" ];
     };
 
     Service = {
