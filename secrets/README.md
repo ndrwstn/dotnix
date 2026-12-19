@@ -39,3 +39,8 @@ age -e -r "<recipient-1>" -r "<recipient-2>" -o secrets/general.age secrets/gene
 ```
 
 3. Commit only the `.age` file. The `.json` file is gitignored.
+
+agenix encrypts runtime secrets to the SSH recipients declared in
+`secrets/secrets.nix`. Interactive SSH keys and the personal SSH agent are
+managed separately through rbw (Bitwarden CLI); rbw is not used to decrypt
+agenix secrets.

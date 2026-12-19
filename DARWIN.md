@@ -43,7 +43,7 @@ You have two options:
 
    ```bash
    # Clone the repo first
-   git clone https://github.com/ndrwstn/dotnix ~/dotnix
+   git clone --branch dev https://github.com/ndrwstn/dotnix ~/dotnix
    cd ~/dotnix
 
    # Copy existing user config
@@ -61,7 +61,8 @@ This flake supports the following machine configurations:
 | --------- | ----------------------- | -------------- |
 | Monaco    | Apple M4 Pro (Mac Mini) | aarch64-darwin |
 | Plutonium | Intel x86_64            | x86_64-darwin  |
-| Silver    | Intel x86_64            | x86_64-darwin  |
+
+See [README.md](README.md) for the full inventory of NixOS and Darwin machines.
 
 ## Initial Setup
 
@@ -138,7 +139,7 @@ nix-env --version
 Your hostname must match one of the machine directories in `machines/`. Case-insensitive matching is supported.
 
 ```bash
-# Replace <hostname> with: monaco, plutonium, or silver
+# Replace <hostname> with: monaco or plutonium
 sudo scutil --set ComputerName <hostname>
 sudo scutil --set LocalHostName <hostname>
 sudo scutil --set HostName <hostname>
@@ -180,11 +181,11 @@ ls ~/dotnix/users/$(whoami) 2>/dev/null && echo "✓ User config found" || echo 
 This step installs nix-darwin and applies your machine configuration in one command:
 
 ```bash
-# Install directly from GitHub (requires sudo for system.defaults)
-sudo nix --extra-experimental-features "nix-command flakes" run nix-darwin -- switch --flake github:ndrwstn/dotnix#<hostname>
+# Install directly from GitHub, dev branch (requires sudo for system.defaults)
+sudo nix --extra-experimental-features "nix-command flakes" run nix-darwin -- switch --flake github:ndrwstn/dotnix/dev#<hostname>
 ```
 
-Replace `<hostname>` with your machine name (e.g., `monaco`, `plutonium`, `silver`).
+Replace `<hostname>` with your machine name (e.g., `monaco`, `plutonium`).
 
 **Why sudo?** This configuration uses `system.defaults` to manage macOS system preferences (Finder settings, screensaver, etc.). As of nix-darwin 25.11, these system-level changes require root privileges for security reasons.
 
@@ -210,7 +211,7 @@ For easier future updates, clone the repository:
 
 ```bash
 # Clone to standard location
-git clone https://github.com/ndrwstn/dotnix ~/.config/nix
+git clone --branch dev https://github.com/ndrwstn/dotnix ~/.config/nix
 cd ~/.config/nix
 ```
 
@@ -262,7 +263,7 @@ nix flake check
 
 ```bash
 # Pull latest changes and rebuild (use sudo for system.defaults)
-sudo darwin-rebuild switch --flake github:ndrwstn/dotnix#<hostname>
+sudo darwin-rebuild switch --flake github:ndrwstn/dotnix/dev#<hostname>
 ```
 
 ### Update Flake Inputs
@@ -327,7 +328,6 @@ conflicts with nix-darwin's native Nix management.
 
 - `monaco` (or Monaco, MONACO)
 - `plutonium` (or Plutonium, PLUTONIUM)
-- `silver` (or Silver, SILVER)
 
 Check and fix:
 
@@ -479,7 +479,7 @@ Determinate Nix is a third-party Nix installer with enhanced features, but it ma
 - **Apple Silicon (M1/M2/M3)**: Uses `aarch64-darwin` packages
 - **Intel**: Uses `x86_64-darwin` packages
 
-The flake automatically selects the correct architecture based on your machine configuration's `_astn.machineSystem` attribute.
+The flake automatically selects the correct architecture from the machine's `metadata.nix` (`system` field).
 
 ### What Gets Managed by nix-darwin?
 

@@ -7,13 +7,17 @@ NixOS and nix-darwin configurations using agenix for secret management.
 ### NixOS
 
 ```bash
-# Clone repo
-git clone https://github.com/ndrwstn/dotnix
+# Clone the development branch
+git clone --branch dev https://github.com/ndrwstn/dotnix
 cd dotnix
 
 # Create machine configuration (if new machine)
 mkdir -p machines/<hostname>
-cp machines/siberia/configuration.nix machines/<hostname>/
+# Create metadata.nix for the machine (system, role, cacheProfile, features,
+# users, windowManagers, access), plus configuration.nix. Add secrets.nix
+# and/or hardware-configuration.nix when the machine needs them.
+# Metadata and machine directories use lowercase names; the OS hostname is
+# configured separately.
 # Edit configuration.nix as needed
 
 # Build and switch
@@ -37,8 +41,8 @@ sudo scutil --set ComputerName <hostname>
 sudo scutil --set LocalHostName <hostname>
 sudo scutil --set HostName <hostname>
 
-# 4. Bootstrap nix-darwin (requires sudo for system.defaults)
-sudo nix --extra-experimental-features "nix-command flakes" run nix-darwin -- switch --flake github:ndrwstn/dotnix#<hostname>
+# 4. Bootstrap nix-darwin from the dev branch (requires sudo for system.defaults)
+sudo nix --extra-experimental-features "nix-command flakes" run nix-darwin -- switch --flake github:ndrwstn/dotnix/dev#<hostname>
 ```
 
 **⚠️ Important:**
@@ -47,12 +51,6 @@ sudo nix --extra-experimental-features "nix-command flakes" run nix-darwin -- sw
 - Your macOS username must be `austin` or `jessica` (or create a new user config)
 - See **[DARWIN.md](DARWIN.md)** for detailed installation instructions and troubleshooting
 
-#### Supported Machines
-
-- **Monaco** - aarch64-darwin (Apple Silicon)
-- **Plutonium** - x86_64-darwin (Intel)
-- **Silver** - x86_64-darwin (Intel)
-
 #### Updates
 
 ```bash
@@ -60,9 +58,37 @@ sudo nix --extra-experimental-features "nix-command flakes" run nix-darwin -- sw
 sudo darwin-rebuild switch --flake ~/.config/nix#<hostname>
 ```
 
-## Secret Management with agenix
+## Supported Machines
 
-This flake uses [agenix](https://github.com/ryantm/agenix) for secret management. Secrets are encrypted using SSH host keys.
+<!-- BEGIN MACHINE INVENTORY -->
+
+| Machine | System | Role | Features |
+| --- | --- | --- | --- |
+| `aldosterone` | `x86_64-linux` | `virtual` | opencode, impermanence, sandbox-projects |
+| `epinephrine` | `x86_64-linux` | `virtual` | opencode, impermanence, sandbox-projects |
+| `molybdenum` | `x86_64-linux` | `laptop` | cachix-push |
+| `monaco` | `aarch64-darwin` | `desktop` | llm, clamav, remote-builder |
+| `naphthalene` | `x86_64-linux` | `virtual` | cachix-push |
+| `opencode` | `x86_64-linux` | `virtual` | impermanence |
+| `plutonium` | `x86_64-darwin` | `laptop` | — |
+| `siberia` | `x86_64-linux` | `desktop` | remote-builder, cachix-push, airplay |
+| `silver` | `x86_64-linux` | `laptop` | remote-builder, cachix-push |
+| `testosterone` | `x86_64-linux` | `virtual` | opencode, impermanence, sandbox-projects |
+| `vasopressin` | `x86_64-linux` | `virtual` | opencode, impermanence, sandbox-projects |
+
+<!-- END MACHINE INVENTORY -->
+
+## Secret Management
+
+This repository separates runtime secrets from interactive credentials:
+
+- **agenix** manages platform/runtime secrets stored as encrypted `.age`
+  files. Secrets are encrypted to the SSH public keys declared in
+  `secrets/secrets.nix` (user and host keys) and decrypted at activation into
+  `/run/agenix/...` for services and user configuration.
+- **rbw** (Bitwarden CLI) manages interactive personal SSH keys and the local
+  SSH agent. It is separate from agenix and is not used to decrypt system
+  secrets.
 
 ### Adding Secrets
 
@@ -73,14 +99,11 @@ nix-shell -p agenix
 # Edit secrets (agenix automatically handles encryption/decryption)
 agenix -e <secret-name>
 
-# Secrets are defined in secrets/secrets.nix and encrypted to SSH host keys
-# No manual key generation needed - agenix uses existing SSH host keys
+# Secrets are defined in secrets/secrets.nix with their SSH recipients
 ```
 
 ### SSH Host Keys
 
-agenix uses SSH host keys from `/etc/ssh/ssh_host_*` for encryption/decryption. These are automatically generated when SSH is enabled on the system.
-
-## Legacy SOPS Files
-
-Previous SOPS configuration files have been moved to `sops_old/` directory for reference. The system now exclusively uses agenix for secret management.
+agenix uses the declared SSH public keys, including host keys from
+`/etc/ssh/ssh_host_*`, for encryption/decryption. Host keys are generated when
+SSH is enabled on the system.
