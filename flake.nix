@@ -153,15 +153,109 @@
       ];
 
       # Discover valid machine directories using our abstraction
-      validMachines = autoDiscovery.discoverDirectories {
-        basePath = ./machines;
-        excludeNames = [ "common" ];
-        filterPredicate = dir: builtins.pathExists (dir + "/configuration.nix");
-      };
+      validMachines =
+        let
+          dirs = autoDiscovery.discoverDirectories {
+            basePath = ./machines;
+            excludeNames = [ "common" ];
+            filterPredicate = dir: builtins.pathExists (dir + "/configuration.nix");
+          };
+          normalized = map nixpkgs.lib.toLower dirs;
+          duplicates = nixpkgs.lib.unique (builtins.filter
+            (lower: builtins.length (builtins.filter (n: n == lower) normalized) > 1)
+            normalized);
+        in
+        if duplicates != [ ]
+        then throw "Machine directories collide after normalization: ${nixpkgs.lib.concatStringsSep ", " duplicates}"
+        else dirs;
 
       # Machine composition is declared next to each machine, rather than
       # inferred from configuration comments or system-name regexes.
-      machineMetadata = name: import (./machines + "/${name}/metadata.nix");
+      machineMetadata = name:
+        let
+          metadataPath = ./machines + "/${name}/metadata.nix";
+        in
+        if !builtins.pathExists metadataPath then
+          throw "Machine '${name}': missing metadata.nix"
+        else
+          import metadataPath;
+
+      featureModuleFor = feature:
+        let
+          featurePath = ./features + "/${feature}";
+          filePath = ./features + "/${feature}.nix";
+          directoryPath = featurePath + "/default.nix";
+        in
+        if builtins.pathExists filePath
+        then filePath
+        else if builtins.pathExists directoryPath
+        then directoryPath
+        else null;
+
+      hasDuplicates = values:
+        builtins.length values != builtins.length (nixpkgs.lib.unique values);
+
+      validateMachine = name:
+        let
+          dir = ./machines + "/${name}";
+          metadata = machineMetadata name;
+          system = metadata.system or null;
+          role = metadata.role or null;
+          features = metadata.features or null;
+          users = metadata.users or null;
+          featurePath = feature: featureModuleFor feature;
+          userProfilePath = user:
+            let userDir = ./users + "/${user}"; in
+            if builtins.pathExists (userDir + "/${role}.nix")
+            then userDir + "/${role}.nix"
+            else userDir + "/default.nix";
+          unknownFeatures =
+            if builtins.isList features && builtins.all builtins.isString features
+            then builtins.filter (feature: featurePath feature == null) features
+            else [ ];
+          unknownUsers =
+            if builtins.isList users && builtins.all builtins.isString users && builtins.isString role
+            then
+              builtins.filter
+                (user:
+                  !builtins.pathExists (./users + "/${user}/system.nix")
+                  || !builtins.pathExists (userProfilePath user))
+                users
+            else [ ];
+          missingHardware =
+            system == "x86_64-linux"
+            && builtins.isString role
+            && role != "virtual"
+            && !builtins.pathExists (dir + "/hardware-configuration.nix");
+        in
+        if !builtins.isAttrs metadata then
+          throw "Machine '${name}': metadata.nix must return an attribute set"
+        else if !builtins.pathExists (dir + "/configuration.nix") then
+          throw "Machine '${name}': missing configuration.nix"
+        else if !builtins.isString system then
+          throw "Machine '${name}': metadata.nix must define a string 'system'"
+        else if !builtins.elem system supportedSystems then
+          throw "Machine '${name}': unsupported system '${system}' (expected one of ${nixpkgs.lib.concatStringsSep ", " supportedSystems})"
+        else if !builtins.isString role then
+          throw "Machine '${name}': metadata.nix must define a string 'role'"
+        else if !builtins.pathExists (./roles + "/${role}/default.nix") then
+          throw "Machine '${name}': unknown role '${role}'"
+        else if !builtins.isList features || !builtins.all builtins.isString features then
+          throw "Machine '${name}': metadata.nix must define a list of string 'features'"
+        else if hasDuplicates features then
+          throw "Machine '${name}': duplicate entries in metadata.features"
+        else if unknownFeatures != [ ] then
+          throw "Machine '${name}': unknown feature(s): ${nixpkgs.lib.concatStringsSep ", " unknownFeatures}"
+        else if !builtins.isList users || !builtins.all builtins.isString users then
+          throw "Machine '${name}': metadata.nix must define a list of string 'users'"
+        else if hasDuplicates users then
+          throw "Machine '${name}': duplicate entries in metadata.users"
+        else if unknownUsers != [ ] then
+          throw "Machine '${name}': missing user profile or system module for user(s): ${nixpkgs.lib.concatStringsSep ", " unknownUsers}"
+        else if missingHardware then
+          throw "Machine '${name}': Linux machine with role '${role}' requires hardware-configuration.nix"
+        else
+          metadata;
 
       # Client-side connection inventory derived from machine metadata.
       sandboxHosts =
@@ -200,7 +294,7 @@
       # Function to create machine configuration
       buildMachine = name:
         let
-          metadata = machineMetadata name;
+          metadata = validateMachine name;
           systemType = metadata.system;
 
           # Detect OS type from system string
@@ -297,17 +391,8 @@
           roleModules =
             [ roleModule ]
             ++ nixpkgs.lib.optional (builtins.pathExists platformRoleModule) platformRoleModule;
-          featureModules = builtins.filter (module: module != null) (map
-            (feature:
-              let
-                featurePath = ./features + "/${feature}";
-                filePath = ./features + "/${feature}.nix";
-                directoryPath = featurePath + "/default.nix";
-              in
-              if builtins.pathExists filePath then filePath
-              else if builtins.pathExists directoryPath then directoryPath
-              else throw "Unknown feature '${feature}': expected ${toString filePath} or ${toString directoryPath}")
-            metadata.features);
+          featureModules = builtins.filter (module: module != null)
+            (map featureModuleFor metadata.features);
         in
         {
           inherit name;
@@ -362,7 +447,7 @@
       filterSystems = systemSuffix:
         nixpkgs.lib.filterAttrs
           (name: _:
-            nixpkgs.lib.hasSuffix systemSuffix (machineMetadata name).system
+            nixpkgs.lib.hasSuffix systemSuffix (validateMachine name).system
           )
           machineAttrs;
 
