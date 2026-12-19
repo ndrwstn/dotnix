@@ -48,6 +48,8 @@ let
     (pkgs.python311Packages.requiredPythonModules [
       pkgs.python311Packages.pyspacemouse
     ]);
+
+  primaryUser = config.system.primaryUser;
 in
 {
   # Import the apps modules and agenix configuration
@@ -100,7 +102,7 @@ in
     {
       activationScripts.postActivation.text = lib.mkAfter ''
                 # Write nixdarwin.gui-environment plist for GUI-domain environment variables
-                GUI_USER="austin"
+                GUI_USER=${lib.escapeShellArg primaryUser}
                 GUI_DOMAIN="gui/$(id -u "$GUI_USER")"
                 PLIST_DIR="/Users/$GUI_USER/Library/LaunchAgents"
                 PLIST_PATH="$PLIST_DIR/nixdarwin.gui-environment"
@@ -121,7 +123,7 @@ in
                 <key>PYTHONPATH</key>
                 <string>${lib.concatStringsSep ":" (map (pkg: "${pkg}/${pkgs.python311.sitePackages}") pyspacePkgs)}</string>
                 <key>SSH_AUTH_SOCK</key>
-                <string>/Users/austin/.ssh/rbw-agent.sock</string>
+                <string>/Users/${primaryUser}/.ssh/rbw-agent.sock</string>
             </dict>
             <key>RunAtLoad</key>
             <true/>
