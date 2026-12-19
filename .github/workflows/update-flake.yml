@@ -71,6 +71,13 @@ jobs:
       - name: Update broadcom-sta pin
         run: python3 scripts/update-broadcom-pin.py
 
+      - name: Check workaround review dates
+        run: |
+          TODAY="$(date -u +%F)"
+          export TODAY
+          nix eval --impure --json --no-update-lock-file .#lib.checkHacksFixes \
+            --apply 'h: h.check { today = builtins.getEnv "TODAY"; }'
+
       - name: Validate flake
         run: |
           nix flake check

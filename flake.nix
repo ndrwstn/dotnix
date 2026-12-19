@@ -93,6 +93,39 @@
         inherit (nixpkgs) lib;
       };
 
+      hackFixesSelfTest =
+        let
+          sample = {
+            name = "test-workaround";
+            reviewAfter = "2027-03-01";
+            description = "Synthetic boundary-test workaround";
+          };
+          passes = today: hacks:
+            (builtins.tryEval (hackFixes.check { inherit today hacks; })).success;
+          cases = [
+            { name = "day-before"; actual = passes "2027-02-28" [ sample ]; expected = true; }
+            { name = "review-date"; actual = passes "2027-03-01" [ sample ]; expected = true; }
+            { name = "day-after"; actual = passes "2027-03-02" [ sample ]; expected = false; }
+            {
+              name = "malformed-review-date";
+              actual = passes "2027-03-01" [ (sample // { reviewAfter = "2027-3-1"; }) ];
+              expected = false;
+            }
+            { name = "malformed-today"; actual = passes "not-a-date" [ sample ]; expected = false; }
+            {
+              name = "missing-description";
+              actual = passes "2027-03-01" [ (sample // { description = ""; }) ];
+              expected = false;
+            }
+            { name = "duplicate-name"; actual = passes "2027-03-01" [ sample sample ]; expected = false; }
+            { name = "current-registry-valid"; actual = passes "1970-01-01" hackFixes.all; expected = true; }
+          ];
+          failures = builtins.filter (case: case.actual != case.expected) cases;
+        in
+        if failures == [ ]
+        then true
+        else throw "Workaround check self-test failed: ${builtins.concatStringsSep ", " (map (case: case.name) failures)}";
+
       # System types to support
       supportedSystems = [ "x86_64-linux" "aarch64-darwin" "x86_64-darwin" ];
 
@@ -368,26 +401,12 @@
         (system:
           let
             pkgs = nixpkgs.legacyPackages.${system};
-            checks = nixpkgs.lib.concatMapStringsSep "\n"
-              (hack: ''
-                if [[ "$today" > "${hack.reviewAfter}" ]]; then
-                  echo "Expired workaround: ${hack.name} (review after ${hack.reviewAfter})" >&2
-                  failures=$((failures + 1))
-                fi
-              '')
-              hackFixes.all;
           in
           {
             name = system;
-            value.nix-hacks = pkgs.runCommand "check-nix-hacks" { } ''
-              today=$(${pkgs.coreutils}/bin/date -u +%F)
-              failures=0
-              ${checks}
-              if [ "$failures" -ne 0 ]; then
-                exit 1
-              fi
+            value.nix-hacks = builtins.seq hackFixesSelfTest (pkgs.runCommand "check-nix-hacks" { } ''
               touch "$out"
-            '';
+            '');
           })
         supportedSystems);
 
