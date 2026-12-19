@@ -205,6 +205,9 @@ in
   # Fixed-size durable disk so /nix has room for local nixos-rebuild runs and
   # a couple of generations. The image is mostly empty and stays thin on ZFS.
   virtualisation.diskSize = 16384; # 16 GiB, in MiB
+  # Root is tmpfs and the durable image disk is fixed-size; the default
+  # growpart boot unit would try to grow the nonexistent root block device.
+  boot.growPartition = mkForce false;
 
   # The image-builder disk is labeled `nixos`. Its existing /nix and /boot
   # directories are exposed from one durable mount below. The root itself is a
