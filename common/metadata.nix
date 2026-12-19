@@ -12,6 +12,15 @@
           type = lib.types.enum [ "desktop" "laptop" "virtual" "server" ];
           default = "desktop";
         };
+        cacheProfile = lib.mkOption {
+          type = lib.types.enum [ "workstation" "builder" "sandbox" ];
+          default = "sandbox";
+          description = ''
+            Binary-cache trust profile. `sandbox` is the least-privilege
+            default; `workstation` trusts the full desktop cache set; `builder`
+            trusts the same full set because it builds workstation configs.
+          '';
+        };
         features = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
