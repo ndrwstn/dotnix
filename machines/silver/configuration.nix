@@ -7,7 +7,6 @@
   imports = [
     ./secrets.nix
   ];
-  _astn.machine.windowManagers = [ "gnome" "hyprland" ];
 
   _astn.presets = {
     gui.enable = true;
