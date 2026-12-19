@@ -25,6 +25,7 @@ let
           set -euo pipefail
 
           partition=""
+          fstype=""
           image=""
           sources=()
 
@@ -38,6 +39,7 @@ let
                 shift 2
                 ;;
               -t)
+                fstype="$2"
                 shift 2
                 ;;
               -i)
@@ -66,6 +68,14 @@ let
           echo "safe cptofs only supports partition 1" >&2
           exit 2
         fi
+        if [ "$fstype" != "ext4" ]; then
+          echo "safe cptofs only supports ext4 (got '$fstype')" >&2
+          exit 2
+        fi
+        if [ "$destination" != "/" ]; then
+          echo "safe cptofs only supports destination / (got '$destination')" >&2
+          exit 2
+        fi
 
         staging=$(mktemp -d)
         filesystem=$(mktemp "$image.fs.XXXXXX")
@@ -83,12 +93,39 @@ let
         # read-only modes, so make the temporary copy writable first.
         chmod -R u+w "$staging"
 
-        offset=$((1024 * 1024))
+        if ! partition_dump=$(sfdisk --dump "$image"); then
+          echo "safe cptofs: unable to read partition table" >&2
+          exit 1
+        fi
+        partition_line=$(printf '%s\n' "$partition_dump" | awk -v dev="$image"1 '$1 == dev { print; exit }')
+        if [ -z "$partition_line" ]; then
+          echo "safe cptofs: partition 1 not found in partition table" >&2
+          exit 1
+        fi
+        sector_size=$(printf '%s\n' "$partition_dump" | awk '/^sector-size:/ { print $2; exit }')
+        sector_size="''${sector_size:-512}"
+        start_sector=$(printf '%s\n' "$partition_line" | sed -n 's/.*start=[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        size_sectors=$(printf '%s\n' "$partition_line" | sed -n 's/.*size=[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        if [[ ! "$sector_size" =~ ^[0-9]+$ ]] || [[ ! "$start_sector" =~ ^[0-9]+$ ]] || [[ ! "$size_sectors" =~ ^[0-9]+$ ]]; then
+          echo "safe cptofs: unable to parse partition 1 geometry" >&2
+          exit 1
+        fi
+        offset=$((start_sector * sector_size))
+        partition_size=$((size_sectors * sector_size))
+        if (( offset <= 0 || partition_size <= 0 || offset % 4096 != 0 || partition_size % 4096 != 0 )); then
+          echo "safe cptofs: partition 1 geometry is not 4096-byte aligned" >&2
+          exit 1
+        fi
         uuid=$(blkid -p -o value -s UUID --offset "$offset" "$image")
         label=$(blkid -p -o value -s LABEL --offset "$offset" "$image")
+        fs_type=$(blkid -p -o value -s TYPE --offset "$offset" "$image")
         test -n "$uuid"
         test -n "$label"
-        blocks=$(( ($(stat -c %s "$image") - offset) / 4096 ))
+        if [ "$fs_type" != "ext4" ]; then
+          echo "safe cptofs: partition 1 filesystem is '$fs_type', expected ext4" >&2
+          exit 1
+        fi
+        blocks=$((partition_size / 4096))
         truncate -s "$((blocks * 4096))" "$filesystem"
         # The replacement cptofs runs as the unprivileged build user, unlike
         # the stock image path that ends up with root-owned files.  mkfs.ext4
@@ -101,6 +138,10 @@ let
           chown -R 0:0 "$1"
           mkfs.ext4 -b 4096 -F -L "$4" -U "$3" -d "$1" "$2" "$5"
         ' cptofs "$staging" "$filesystem" "$uuid" "$label" "$blocks"
+        if ! e2fsck -fn "$filesystem" >/dev/null 2>&1; then
+          echo "safe cptofs: generated ext4 filesystem failed integrity check" >&2
+          exit 1
+        fi
         dd if="$filesystem" of="$image" bs=4096 \
           seek="$((offset / 4096))" conv=notrunc status=none
         sync
@@ -137,6 +178,14 @@ in
       -e 's|\(([^)]*)\)/store/|(\1)/nix/store/|g' \
       -e 's|\(([^)]*)\)//|(\1)/boot/|g' \
       /boot/grub/grub.cfg
+    if ${pkgs.gnugrep}/bin/grep -Eq '\([^)]*\)/(store/|/)' /boot/grub/grub.cfg; then
+      echo "GRUB config contains unrewritten bind-root paths" >&2
+      exit 1
+    fi
+    if ! ${pkgs.gnugrep}/bin/grep -q '/nix/store' /boot/grub/grub.cfg; then
+      echo "GRUB config does not reference /nix/store" >&2
+      exit 1
+    fi
   '';
 
   # Clones receive their final hostname from Proxmox cloud-init.
