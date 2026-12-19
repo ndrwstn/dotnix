@@ -28,6 +28,37 @@ let
   all = [ msitools.hack meowpdfHack.hack naphthalene ];
 
   warningsFor = hacks: map (hack: hack.warning) hacks;
+
+  datePattern = "[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])";
+
+  isValidDate = value:
+    builtins.isString value && builtins.match datePattern value != null;
+
+  validateHack = hack:
+    let
+      name = hack.name or null;
+      description = hack.description or null;
+      reviewAfter = hack.reviewAfter or null;
+    in
+    if !(builtins.isString name) || name == "" then
+      throw "Workaround entry is missing a non-empty name"
+    else if !(builtins.isString description) || description == "" then
+      throw "Workaround '${name}' is missing a non-empty description"
+    else if !isValidDate reviewAfter then
+      throw "Workaround '${name}' has a malformed reviewAfter date '${builtins.toJSON reviewAfter}' (expected YYYY-MM-DD)"
+    else hack;
+
+  validateHacks = hacks:
+    let
+      checked = map validateHack hacks;
+      names = map (hack: hack.name) checked;
+      duplicates = lib.unique (builtins.filter
+        (name: builtins.length (builtins.filter (n: n == name) names) > 1)
+        names);
+    in
+    if duplicates != [ ] then
+      throw "Workaround names must be unique: ${lib.concatStringsSep ", " duplicates}"
+    else checked;
 in
 {
   inherit all naphthalene;
@@ -44,11 +75,18 @@ in
 
   check =
     { today
+    , hacks ? all
     }:
     let
+      checkedToday =
+        if !isValidDate today then
+          throw "Invalid workaround check date '${builtins.toJSON today}' (expected YYYY-MM-DD)"
+        else
+          today;
+      checkedHacks = validateHacks hacks;
       expired = builtins.filter
-        (hack: builtins.compareVersions today hack.reviewAfter > 0)
-        all;
+        (hack: builtins.compareVersions checkedToday hack.reviewAfter > 0)
+        checkedHacks;
     in
     if expired == [ ]
     then true
