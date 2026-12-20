@@ -19,6 +19,8 @@ APPROVED_CACHIX_PUBLISHERS = {
 
 LITERAL_PASSWORD_HASH = re.compile(r'hashedPassword\s*=\s*"\$[0-9a-z]+\$')
 PRIVATE_KEY_MARKER = re.compile(r"BEGIN (?:OPENSSH |RSA |EC |DSA )?PRIVATE KEY")
+UPDATE_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "update-flake.yml"
+PINNED_ACTION = re.compile(r"^\s*uses:\s*[^@\s]+@[0-9a-f]{40}(?:\s+#.*)?$")
 
 
 def metadata_features(machine_dir: Path) -> set[str]:
@@ -100,6 +102,21 @@ class SecretPolicyTest(unittest.TestCase):
             if PRIVATE_KEY_MARKER.search(text):
                 offenders.append(path)
         self.assertEqual(offenders, [])
+
+
+class UpdateWorkflowPolicyTest(unittest.TestCase):
+    def test_update_workflow_actions_are_commit_pinned(self):
+        uses = [
+            line.rstrip()
+            for line in UPDATE_WORKFLOW.read_text().splitlines()
+            if line.lstrip().startswith("uses:")
+        ]
+        self.assertTrue(uses)
+        for line in uses:
+            self.assertRegex(line, PINNED_ACTION)
+
+    def test_update_workflow_guards_merge_head_commit(self):
+        self.assertIn('--match-head-commit "$LOCAL_SHA"', UPDATE_WORKFLOW.read_text())
 
 
 if __name__ == "__main__":

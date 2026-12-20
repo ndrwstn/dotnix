@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out master
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: master
 
@@ -49,13 +49,13 @@ jobs:
           chmod 666 /tmp/nix-built-paths
 
       - name: Install Nix
-        uses: cachix/install-nix-action@v31
+        uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
         with:
           extra_nix_config: |
             post-build-hook = /tmp/nix-post-build-hook.sh
 
       - name: Authenticate with Cachix
-        uses: cachix/cachix-action@v15
+        uses: cachix/cachix-action@ad2ddac53f961de1989924296a1f236fcfbaa4fc # v15
         with:
           name: ndrwstn-dotnix
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
@@ -83,6 +83,21 @@ jobs:
           nix flake check
           nix eval --json .#nixosConfigurations.silver.config.nixpkgs.config.permittedInsecurePackages
 
+      - name: Verify changed paths
+        run: |
+          set -euo pipefail
+          changed=$(
+            git diff --name-only --no-renames
+            git diff --cached --name-only --no-renames
+            git ls-files --others --exclude-standard
+          )
+          unexpected=$(printf '%s\n' "$changed" | grep -Ev '^(flake\.lock|systems/nixos/broadcom\.nix)$' || true)
+          if [ -n "$unexpected" ]; then
+            echo "Unexpected changes outside flake.lock and systems/nixos/broadcom.nix:" >&2
+            printf '  %s\n' "$unexpected" >&2
+            exit 1
+          fi
+
       - name: Detect changes
         id: changes
         run: |
@@ -97,12 +112,30 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
         run: |
           DATE=$(date -u +%Y-%m-%d)
           BRANCH="ci/flake-update-$DATE"
 
-          git add flake.lock systems/nixos/broadcom.nix
+          git add -- flake.lock systems/nixos/broadcom.nix
           git commit -m "update(lock): refresh flake inputs"
+
+          changed=$(git diff --name-only --no-renames "$BASE_SHA" HEAD)
+          if [ -z "$changed" ]; then
+            echo "Update commit changes no files; refusing to publish" >&2
+            exit 1
+          fi
+          unexpected=$(printf '%s\n' "$changed" | grep -Ev '^(flake\.lock|systems/nixos/broadcom\.nix)$' || true)
+          if [ -n "$unexpected" ]; then
+            echo "Update commit contains unexpected paths; refusing to publish:" >&2
+            printf '  %s\n' "$unexpected" >&2
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Working tree is dirty after update commit; refusing to publish:" >&2
+            git status --short >&2
+            exit 1
+          fi
           git push origin HEAD:"$BRANCH" --force
 
           PR_NUM=$(gh pr list --head "$BRANCH" --state open \
@@ -186,6 +219,23 @@ jobs:
             exit 1
           fi
 
+          changed=$(git diff --name-only --no-renames "$BASE_SHA" "$LOCAL_SHA")
+          if [ -z "$changed" ]; then
+            echo "Refusing to merge: update commit changes no files" >&2
+            exit 1
+          fi
+          unexpected=$(printf '%s\n' "$changed" | grep -Ev '^(flake\.lock|systems/nixos/broadcom\.nix)$' || true)
+          if [ -n "$unexpected" ]; then
+            echo "Refusing to merge update with unexpected paths:" >&2
+            printf '  %s\n' "$unexpected" >&2
+            exit 1
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "Refusing to merge: working tree is dirty after build:" >&2
+            git status --short >&2
+            exit 1
+          fi
+
           MERGE_INFO=$(gh pr view "$PR_NUM" --json state,headRefOid,mergeable)
           STATE=$(echo "$MERGE_INFO" | jq -r '.state')
           CURRENT_SHA=$(echo "$MERGE_INFO" | jq -r '.headRefOid')
@@ -199,4 +249,5 @@ jobs:
           fi
 
           echo "Merging update PR #$PR_NUM"
-          gh pr merge --squash --delete-branch "$PR_NUM"
+          gh pr merge "$PR_NUM" --squash --delete-branch \
+            --match-head-commit "$LOCAL_SHA"
