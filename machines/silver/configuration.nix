@@ -51,8 +51,26 @@
   # reused by non-NixOS users as well.  Route it through services.udev so it
   # lands in the merged rules.d derivation (environment.etc cannot add files
   # under the rules.d symlink); the 99-local filename ordering is fine here.
-  services.udev.extraRules =
-    builtins.readFile "${autopkgs.cleverswitch}/share/cleverswitch/udev/42-cleverswitch.rules";
+  #
+  # The upstream rule only grants access through TAG+="uaccess", which logind
+  # applies to the user of an active local seat.  The user service can start
+  # before the graphical login exists (e.g. from an SSH session), so also
+  # grant persistent cleverswitch group access.  udev requires a system group
+  # (GID below 1000) for device-node ownership; `plugdev` is a normal group
+  # (GID 1000) and triggers a deprecation warning.
+  users.groups.cleverswitch.gid = 984;
+  services.udev.extraRules = ''
+    ${builtins.readFile "${autopkgs.cleverswitch}/share/cleverswitch/udev/42-cleverswitch.rules"}
+
+    # HID++ over hidraw
+    SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", MODE="0660", GROUP="cleverswitch"
+    SUBSYSTEM=="hidraw", KERNELS=="0005:046D:*", MODE="0660", GROUP="cleverswitch"
+
+    # Keyboard/mouse input nodes for swipe and edge switching
+    SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="046d", MODE="0660", GROUP="cleverswitch"
+    SUBSYSTEM=="input", KERNEL=="event*", KERNELS=="0005:046D:*", MODE="0660", GROUP="cleverswitch"
+    SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="046d", MODE="0660", GROUP="cleverswitch"
+  '';
 
   # Enable webcam support
   hardware.facetimehd.enable = true;
@@ -75,8 +93,9 @@
     };
   };
 
-  # Add austin to docker group for Docker access
-  users.users.austin.extraGroups = [ "docker" ];
+  # Add austin to docker group for Docker access and cleverswitch for udev
+  # access to Logitech HID++ devices
+  users.users.austin.extraGroups = [ "docker" "cleverswitch" ];
 
   # Docker Compose support
   environment.systemPackages = with pkgs; [
