@@ -47,6 +47,7 @@ lib.mkMerge [
     programs.chromium = {
       enable = true;
       package = pkgs.ungoogled-chromium;
+      commandLineArgs = [ "--silent-debugger-extension-api" ];
       extensions = [
         {
           id = "mfnicocicmmlkpjnaffgihfjhdgjkdjg";
