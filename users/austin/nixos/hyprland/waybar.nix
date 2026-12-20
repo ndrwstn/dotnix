@@ -18,12 +18,16 @@ in
   programs.waybar = {
     enable = true;
     systemd.enable = true;
+    # Waybar's modules are Hyprland-specific (and it needs wlr-layer-shell), so
+    # start it with the Hyprland session rather than graphical-session.target
+    # (which is also used by GNOME).
+    systemd.targets = [ "hyprland-session.target" ];
 
     settings = [
       {
         layer = "top";
         position = "top";
-        height = 34;
+        height = 36;
         spacing = 6;
 
         modules-left = [ "hyprland/workspaces" ];
