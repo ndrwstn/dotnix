@@ -1,9 +1,12 @@
 # systems/nixos/default.nix
 # NixOS platform plumbing shared by all NixOS roles.
-{ lib, ... }:
+{ inputs, lib, ... }:
 {
   imports = [
     ./agenix.nix
+    # Registers security.wrappers.vicinae-input-server, which the Vicinae
+    # Home Manager module expects at /run/wrappers/bin/vicinae-input-server.
+    inputs.vicinae.nixosModules.default
   ];
 
   # ETM variants first (preferred). The non-ETM variants are for clients that
