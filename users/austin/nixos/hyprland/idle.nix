@@ -1,22 +1,31 @@
 # users/austin/nixos/hyprland/idle.nix
 # Idle locking for the Hyprland session.
-{ pkgs, ... }:
+{ pkgs, autopkgs, ... }:
 
+let
+  hyprsaver = "${autopkgs.hyprsaver}/bin/hyprsaver";
+in
 {
   xdg.configFile."hypr/hypridle.conf".text = ''
     general {
-      lock_cmd = pidof hyprlock || hyprlock
+      lock_cmd = ${pkgs.procps}/bin/pkill -x hyprsaver || true; pidof hyprlock || hyprlock
       before_sleep_cmd = ${pkgs.systemd}/bin/loginctl lock-session
       after_sleep_cmd = hyprctl dispatch dpms on
     }
 
     listener {
-      timeout = 300
+      timeout = 1200
+      on-timeout = pidof hyprlock || ${hyprsaver}
+      on-resume = ${hyprsaver} --quit || true
+    }
+
+    listener {
+      timeout = 3600
       on-timeout = ${pkgs.systemd}/bin/loginctl lock-session
     }
 
     listener {
-      timeout = 600
+      timeout = 7200
       on-timeout = hyprctl dispatch dpms off
       on-resume = hyprctl dispatch dpms on
     }

@@ -85,7 +85,7 @@ lib.mkMerge [
 
   # Hyprland configuration
   (lib.mkIf (hasWindowManager "hyprland")
-    (import ./hyprland { inherit config pkgs unstable lib; }))
+    (import ./hyprland { inherit config pkgs unstable lib autopkgs; }))
 
   # i3 configuration
   (lib.mkIf (hasWindowManager "i3")

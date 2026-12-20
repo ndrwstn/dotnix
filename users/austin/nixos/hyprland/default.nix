@@ -1,6 +1,6 @@
 # users/austin/nixos/hyprland/default.nix
 # Main Hyprland configuration
-{ pkgs, unstable, lib, config, ... }:
+{ pkgs, unstable, lib, config, autopkgs, ... }:
 
 let
   terminalPackage = unstable.ghostty;
@@ -24,7 +24,7 @@ lib.mkMerge [
   })
   (import ./waybar.nix { inherit pkgs unstable lib config; })
   (import ./wlogout.nix { inherit pkgs unstable lib config; })
-  (import ./idle.nix { inherit pkgs config; })
+  (import ./idle.nix { inherit pkgs config autopkgs; })
   (import ./awww.nix { inherit pkgs unstable lib config; })
   (import ./matugen.nix { inherit pkgs unstable lib config; })
   (import ./windows.nix { inherit pkgs unstable lib config; })
@@ -34,6 +34,7 @@ lib.mkMerge [
       browserPackage
       passwordManagerPackage
       fileManagerPackage
+      autopkgs.hyprsaver
       pcmanfm
       brightnessctl
       cliphist
