@@ -1,59 +1,83 @@
 # OpenCode Browse
 
 The `opencode-browse` feature makes a machine an OpenCode Browse **agent host**:
-OpenCode's MCP server `browse mcp` runs a relay that a Chromium extension on
-another machine (or the same machine) connects to over the network. Agents on
-the host can then drive that browser's tabs using its existing logins.
+OpenCode runs `browse mcp` as its MCP server. Each host's relay is loopback-only
+by default and pairs with the Chromium extension on the same machine.
 
-Hosts selected in this repository currently include all OpenCode sandboxes and
-workstations. The intended browser hosts are Monaco and Silver; any workstation
-can drive either browser once their extension is paired with the agent host's
-relay.
+The current topology keeps one target per agent host:
 
-## Architecture
+- **Monaco**: local OpenCode -> Monaco relay -> Monaco Chromium.
+- **Sandboxes**: sandbox OpenCode -> SSH to Monaco -> Monaco's local
+  `browse mcp` -> Monaco relay -> Monaco Chromium.
+- **Silver, molybdenum, siberia, plutonium**: local OpenCode -> local relay ->
+  local Chromium only.
 
-- `browse` is installed as a wrapper at `/run/current-system/sw/bin/browse`.
-  The wrapper sets `OPENCODE_BROWSER_PORT=19988` and
-  `OPENCODE_BROWSER_AUTO_UPDATE=off`, then runs the pinned Nix package.
-- OpenCode starts `browse mcp` from its MCP server configuration. The relay
-  starts on demand and listens on `0.0.0.0:19988` for browser extensions. Its
-  HTTP API remains bound to `127.0.0.1`.
-- The relay hostname (`0.0.0.0`) is seeded into
-  `~/.config/browse/config.json` during Home Manager activation for the
-  configured user. The activation preserves other browse settings and refuses
-  to overwrite invalid JSON.
-- On NixOS, the firewall accepts TCP 19988 only from
-  `features.opencode-browse.trustedSourceCidrs` (default `10.0.0.0/8` and
-  Tailscale `100.64.0.0/10`). On Darwin, allow incoming connections for the
-  `browse` binary if the macOS application firewall is enabled.
+Sandboxes use Monaco's relay through a restricted SSH forced command. A single
+Chromium profile can then serve Monaco and all sandbox agents without exposing
+a relay port to the network.
+
+## Relay and extension
+
+- The `browse` wrapper at `/run/current-system/sw/bin/browse` sets
+  `OPENCODE_BROWSER_AUTO_UPDATE=off` and `OPENCODE_BROWSER_PORT=19988`, then
+  runs the pinned package.
+- Home Manager activation seeds `~/.config/browse/config.json` with
+  `hostname = "127.0.0.1"` by default, preserving other keys and refusing to
+  overwrite invalid JSON. `features.opencode-browse.relayHostname` can be set
+  to `0.0.0.0` for the older remote-extension mode; only that mode opens TCP
+  19988 on the NixOS firewall to `trustedSourceCidrs`.
 - Chromium on workstation profiles gets the pinned OpenCode Browse extension
-  from its external-extension manifest. On Linux that also installs
-  `ungoogled-chromium`; on Darwin it uses the existing Homebrew
+  from its external-extension manifest. Linux workstations install
+  `ungoogled-chromium`; Darwin workstations use the existing Homebrew
   `ungoogled-chromium` cask. Sandboxes do not install a browser.
+- Pair the extension on Monaco with Monaco's local relay. Silver and the other
+  workstations pair their local Chromium with their own local relay when used.
+  A browser profile connects to one relay address at a time.
 
-## Pairing a browser
+## Sandbox-to-Monaco MCP routing
 
-1. On the agent host, print a one-time pairing code:
+`machines/opencode/browse-client.nix` is imported by the four per-sandbox
+configurations and sets:
 
-   ```bash
-   ssh <agent-host> browse pair
-   ```
+- `mcpHost = "monaco.impetuo.us"`
+- `mcpUseSudo = true`
+- `mcpHostPublicKey` from `lib/opencode-browse-keys.nix`
 
-   The code is valid for 10 minutes. The relay address printed by `browse pair`
-   is the host's reachable IP or hostname; port 19988 is the default.
+When `mcpHost` is set, the wrapper intercepts only the `mcp` subcommand and
+runs:
 
-2. In Chromium on the browser host, open the OpenCode Browse extension options
-   and choose **Connect an agent on another computer**.
-3. Enter the relay address (for example `epinephrine.impetuo.us` or
-   `silver.impetuo.us`) and the pairing code.
-4. Repeat for each relay/browser combination that should be allowed. Pairings
-   are stored in both the relay's data directory and the browser profile, so
-   they survive restarts. Switching between previously paired relays only
-   requires changing the extension's relay address; no new code is needed.
+```sh
+ssh monaco.impetuo.us /run/current-system/sw/bin/browse mcp
+```
 
-A browser profile can connect to one relay address at a time. Separate
-profiles allow concurrent relays. One relay can serve several connected
-browsers at once, and agents can select a browser per tab.
+The SSH client uses the sandbox's persisted host key
+(`/persist/etc/ssh/ssh_host_ed25519_key`, run through passwordless
+`/run/wrappers/bin/sudo -n` because it is root-only), ignores user SSH config,
+pins Monaco's host key with `StrictHostKeyChecking=yes` from a Nix-store
+`known_hosts` file, disables agents/forwarding/TTY, and keeps the MCP stdio
+stream clean. SSH failure is reported as an error and does not fall back to a
+local sandbox relay. Other `browse` subcommands (`status`, `pair`, etc.) remain
+local.
+
+On Monaco, `users/austin/ssh.nix` appends each sandbox's public host key to
+`~/.ssh/authorized_keys` with:
+
+```text
+restrict,from="10.1.50.0/24",command="/run/current-system/sw/bin/browse mcp" ssh-ed25519 ...
+```
+
+- Sandbox private keys never leave their sandbox; Monaco only receives public
+  keys.
+- The sandbox host key is unique per sandbox and is already declared in
+  `secrets/secrets.nix`.
+- The restricted key cannot open a shell, allocate a PTY, forward ports/agents
+  or run any command other than `browse mcp`.
+- Shared relay tokens are not copied to sandboxes.
+- Only the configured sandboxes are authorized on Monaco; other workstations
+  are self-only.
+
+The shared OpenCode config keeps the same
+`/run/current-system/sw/bin/browse mcp` entry on every host.
 
 ## Sandbox persistence
 
@@ -63,22 +87,16 @@ browsers at once, and agents can select a browser per tab.
 - `/home/austin/.local/share/browse`
 - `/home/austin/.local/state/browse`
 
-Browser pairings and the relay token survive sandbox reboots. A reimaged VM
-needs new pairing codes because the relay-side tokens are lost.
-
 ## Security
 
-- The relay-to-extension connection is not encrypted by browse. Restrict port
-  19988 to trusted networks (LAN/VLAN/Tailscale); never expose it to the open
-  internet.
+- The relay-to-extension connection is not encrypted by browse, so it stays on
+  loopback in the default topology. The sandbox-to-Monaco SSH connection is
+  encrypted and restricted to Monaco's forced Browse MCP command.
 - Browse drives the browser's real profile, including its cookies and logins.
   Keep agent-controlled Chromium profiles separate from personal profiles and
   be deliberate about which sites are signed in.
-- Pairing codes are one-time, short-lived, and exchanged for per-browser tokens
-  over the relay connection.
 - `browse` self-updates are disabled; updates are explicit Nix bumps of both
   the CLI package and extension CRX in `overlays/opencode-browse.nix`. Keep them
   at the same upstream version to avoid protocol skew.
-- After a switch changes the relay hostname or a previously running relay used
-  the old setting, restart it with `browse restart` (or let the next MCP
-  session start it on demand).
+- If a relay previously ran with the old `0.0.0.0` configuration, run
+  `browse restart` after switching (or reboot) so it binds loopback only.

@@ -2,7 +2,7 @@
 { config, lib, ... }:
 
 {
-  imports = [ ../opencode/configuration.nix ];
+  imports = [ ../opencode/configuration.nix ../opencode/browse-client.nix ];
 
   # Clones decrypt their sandbox secrets with the per-clone host key delivered
   # by cloud-init and persisted on the durable disk. The host key must already

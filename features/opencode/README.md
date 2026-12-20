@@ -104,9 +104,9 @@ address with:
 opencode-pair --url http://<vm-ip>:4096
 ```
 
-The OpenCode Browse feature adds an agent-side relay on `0.0.0.0:19988` for
-remote Chromium extensions, restricted to the same private networks; see
-`../opencode-browse/README.md` for pairing and persistence details.
+The OpenCode Browse feature keeps the relay loopback-only by default; sandbox
+agents run `browse mcp` on Monaco through a restricted SSH forced command. See
+`../opencode-browse/README.md` for routing, pairing, and persistence details.
 
 Direct clients on the LAN can use:
 

@@ -3,6 +3,8 @@
 { lib, pkgs, hostName ? "", sandboxHosts ? [ ], ... }:
 
 let
+  browseKeys = import ../../lib/opencode-browse-keys.nix;
+
   # ============================================================================
   # SSH Configuration Data
   # ============================================================================
@@ -84,7 +86,7 @@ let
   # Known hosts data (host keys for SSH client)
   knownHosts = {
     "monaco.impetuo.us" = {
-      key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJSystV+gQ3/tiYxrk/Cmvr0WQBrz6UjA2cVwL8vxtgX";
+      key = browseKeys.monacoHost;
       keyType = "ssh-ed25519";
     };
 
@@ -298,14 +300,23 @@ let
       ])
     sandboxHosts);
 
+  # Sandboxes may invoke only the forced Browse MCP command on Monaco. Their
+  # per-sandbox host keys are not shared with any other machine.
+  browseMcpAuthorizedKeys =
+    lib.optionals (lib.toLower hostName == "monaco")
+      (lib.mapAttrsToList
+        (name: key: ''restrict,from="${browseKeys.sandboxClientCidr}",command="/run/current-system/sw/bin/browse mcp" ${key} sandbox-${name}-browse'')
+        browseKeys.sandboxHosts);
+
   # Get current machine configuration
   currentMachine = getCurrentMachine hostName;
 
   # Determine authorized keys for this machine
   authorizedKeys =
-    if currentMachine != null
+    (if currentMachine != null
     then generateAuthorizedKeys currentMachine
-    else lib.mapAttrsToList (name: machineData: machineData.key) machines; # fallback to machine keys only
+    else lib.mapAttrsToList (name: machineData: machineData.key) machines) # fallback to machine keys only
+    ++ browseMcpAuthorizedKeys;
 
 in
 {
