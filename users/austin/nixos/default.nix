@@ -59,16 +59,18 @@ lib.mkMerge [
     };
   })
 
-  # GNOME: lock after five minutes of idle and immediately on screen blank;
-  # GNOME's power/screensaver integration locks before suspend and hibernate.
+  # GNOME: match the Hyprland idle schedule (screensaver at 20 minutes, lock at
+  # 60 minutes). GNOME's screensaver activates after idle-delay and locks
+  # lock-delay seconds later, so 1200 + 2400 = 3600 seconds total. GNOME's
+  # power/screensaver integration also locks before suspend and hibernate.
   (lib.mkIf (hasWindowManager "gnome") {
     dconf.settings = {
       "org/gnome/desktop/session" = {
-        idle-delay = lib.hm.gvariant.mkUint32 300;
+        idle-delay = lib.hm.gvariant.mkUint32 1200;
       };
       "org/gnome/desktop/screensaver" = {
         lock-enabled = true;
-        lock-delay = lib.hm.gvariant.mkUint32 0;
+        lock-delay = lib.hm.gvariant.mkUint32 2400;
         idle-activation-enabled = true;
       };
     };
