@@ -42,6 +42,21 @@ lib.mkMerge [
     dconf.enable = true;
   }
 
+  # Agent-controlled Chromium for OpenCode Browse.
+  {
+    programs.chromium = {
+      enable = true;
+      package = pkgs.ungoogled-chromium;
+      extensions = [
+        {
+          id = "mfnicocicmmlkpjnaffgihfjhdgjkdjg";
+          crxPath = "${pkgs.opencode-browse-extension}";
+          version = "0.5.1";
+        }
+      ];
+    };
+  }
+
   # Nautilus (GNOME Files): set default view to list view
   (lib.mkIf (hasWindowManager "gnome") {
     dconf.settings."org/gnome/nautilus/preferences" = {

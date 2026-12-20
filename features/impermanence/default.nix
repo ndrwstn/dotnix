@@ -54,12 +54,27 @@ in
             group = "users";
           }
           {
+            directory = "/home/austin/.config/browse";
+            user = "austin";
+            group = "users";
+          }
+          {
             directory = "/home/austin/.local/share/opencode";
             user = "austin";
             group = "users";
           }
           {
+            directory = "/home/austin/.local/share/browse";
+            user = "austin";
+            group = "users";
+          }
+          {
             directory = "/home/austin/.local/state/opencode";
+            user = "austin";
+            group = "users";
+          }
+          {
+            directory = "/home/austin/.local/state/browse";
             user = "austin";
             group = "users";
           }
@@ -98,7 +113,10 @@ in
           /persist/sandbox/
           /var/lib/nixos
           /home/austin/.ssh
+          /home/austin/.config/browse
+          /home/austin/.local/share/browse
           /home/austin/.local/share/opencode
+          /home/austin/.local/state/browse
           /home/austin/.local/state/opencode
           /home/austin/.local/state/rex
           /home/austin/.config/opencode

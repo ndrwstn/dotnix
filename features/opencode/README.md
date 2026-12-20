@@ -104,6 +104,10 @@ address with:
 opencode-pair --url http://<vm-ip>:4096
 ```
 
+The OpenCode Browse feature adds an agent-side relay on `0.0.0.0:19988` for
+remote Chromium extensions, restricted to the same private networks; see
+`../opencode-browse/README.md` for pairing and persistence details.
+
 Direct clients on the LAN can use:
 
 ```bash

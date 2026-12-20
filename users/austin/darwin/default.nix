@@ -42,6 +42,23 @@ lib.mkMerge [
           exec /Applications/Hex.app/Contents/MacOS/hex "$@"
         '';
       })
+
+      # Agent-controlled Chromium for OpenCode Browse. Chromium is installed
+      # by the Homebrew ungoogled-chromium cask, so only write the external
+      # extension manifest into its profile directory.
+      {
+        programs.chromium = {
+          enable = true;
+          package = null;
+          extensions = [
+            {
+              id = "mfnicocicmmlkpjnaffgihfjhdgjkdjg";
+              crxPath = "${pkgs.opencode-browse-extension}";
+              version = "0.5.1";
+            }
+          ];
+        };
+      }
     ]))
 
   # Environmental Variables

@@ -83,6 +83,7 @@ in
   # fixes; NOT in overlays/default.nix which is used for Linux overlays only).
   nixpkgs.overlays = [
     (import ../../overlays/pyspacemouse.nix)
+    (import ../../overlays/opencode-browse.nix)
   ] ++ hackFixes.darwin.overlays;
 
   warnings = hackFixes.darwin.warnings;

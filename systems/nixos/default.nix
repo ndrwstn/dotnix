@@ -9,6 +9,12 @@
     inputs.vicinae.nixosModules.default
   ];
 
+  # OpenCode Browse is available to sandbox (virtual) and workstation hosts
+  # regardless of whether the workstation overlay set is loaded.
+  nixpkgs.overlays = [
+    (import ../../overlays/opencode-browse.nix)
+  ];
+
   # ETM variants first (preferred). The non-ETM variants are for clients that
   # only implement hmac-sha2-256, e.g. the iOS SSH libraries Rex uses.
   services.openssh.settings.Macs = lib.mkDefault [

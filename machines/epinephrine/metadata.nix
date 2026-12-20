@@ -2,7 +2,7 @@
   system = "x86_64-linux";
   role = "virtual";
   cacheProfile = "sandbox";
-  features = [ "opencode" "impermanence" "sandbox-projects" ];
+  features = [ "opencode" "impermanence" "sandbox-projects" "opencode-browse" ];
   users = [ "austin" ];
   windowManagers = [ ];
   access = {
