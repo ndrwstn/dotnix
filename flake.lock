@@ -292,11 +292,11 @@
         "opencode-desktop": "opencode-desktop"
       },
       "locked": {
-        "lastModified": 1797739715,
-        "narHash": "sha256-w/LDQ/bRTkLnTHtRO50RCvkt6bIRIPOTlk6h6RisZqY=",
+        "lastModified": 1797795865,
+        "narHash": "sha256-z4LBDjOXZIdeGuSCNVNx+IfOAlf8GNLuSspvZHnIHj8=",
         "owner": "ndrwstn",
         "repo": "nixautopkgs",
-        "rev": "ca921ce2143e41423249ce976e030091fcfcc698",
+        "rev": "fd4fbbb34c7a8d6e1ab9dc32467f13a755a8a722",
         "type": "github"
       },
       "original": {
@@ -418,11 +418,11 @@
     },
     "nixpkgs_4": {
       "locked": {
-        "lastModified": 1797616968,
-        "narHash": "sha256-pv6XUMHcBT2kuCpkmNAsArwMfWVDijc7woXOC/LqjFI=",
+        "lastModified": 1797783218,
+        "narHash": "sha256-H5FnbjfEJTvkQucHt5CnEaFY4FJnNf8LvGdkVTjKRNI=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "048a61b1bf7f1d58f3103da0f7f4b2da8e5c261c",
+        "rev": "9412c2842aee838d1bcee360844529da829c1c21",
         "type": "github"
       },
       "original": {
@@ -525,16 +525,16 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797712227,
-        "narHash": "sha256-L2r5nwLyyIMMb2M4W5a0b11kJQflG7gr/rosnprJfbw=",
+        "lastModified": 1797748585,
+        "narHash": "sha256-auOGbFQFl1APLnj6zF1GBdrsuwi7ee1/k46HgS/+O/4=",
         "owner": "anomalyco",
         "repo": "opencode",
-        "rev": "224ee6e2b793f63aec5e52a31f3a96ae7349a738",
+        "rev": "bd15a6c20e7fc1af357e209f5627f184e644c40c",
         "type": "github"
       },
       "original": {
         "owner": "anomalyco",
-        "ref": "v2.6.5",
+        "ref": "v2.6.6",
         "repo": "opencode",
         "type": "github"
       }
@@ -544,16 +544,16 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1797589662,
-        "narHash": "sha256-ZEY9ArUsUh+R+3W0oa65towQKpy74sgEuyYpKpNsfmc=",
+        "lastModified": 1797748585,
+        "narHash": "sha256-auOGbFQFl1APLnj6zF1GBdrsuwi7ee1/k46HgS/+O/4=",
         "owner": "anomalyco",
         "repo": "opencode",
-        "rev": "a448ad5c1c124f63b3395a2099a9f19269282247",
+        "rev": "bd15a6c20e7fc1af357e209f5627f184e644c40c",
         "type": "github"
       },
       "original": {
         "owner": "anomalyco",
-        "ref": "v2.6.4",
+        "ref": "v2.6.6",
         "repo": "opencode",
         "type": "github"
       }
