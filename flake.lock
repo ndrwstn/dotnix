@@ -171,11 +171,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1797291094,
-        "narHash": "sha256-UMhvPKvKgbD1oU9JMZ3HYG5yDXQT+TdyV5ByDv3lJ38=",
+        "lastModified": 1797908688,
+        "narHash": "sha256-2k0Dx8lR+7XxtUpiBWw5Tz+T+qjjdsFRv/pO3EHOXbs=",
         "owner": "modem-dev",
         "repo": "hunk",
-        "rev": "5547a0cf1f58da1cd053e2f8b461287ae07229a9",
+        "rev": "8e39926a488d081f0152a5077c8521a876bfb08f",
         "type": "github"
       },
       "original": {
@@ -227,11 +227,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797616896,
-        "narHash": "sha256-K52DezDum69khYfKg2mcmLkvrRFRH3xEm09tR2gtJTM=",
+        "lastModified": 1797917015,
+        "narHash": "sha256-qHjoCzQ/dWWxfhSmkvtTOPhIj+swUZnZYhVnY63ObPE=",
         "owner": "natsukium",
         "repo": "mcp-servers-nix",
-        "rev": "7760caeda1fbd7f6c1c3283e4d8233e9e1407ac9",
+        "rev": "03f80d9741fe143cc200993d3dd912b5e47874ac",
         "type": "github"
       },
       "original": {
@@ -292,11 +292,11 @@
         "opencode-desktop": "opencode-desktop"
       },
       "locked": {
-        "lastModified": 1797795865,
-        "narHash": "sha256-z4LBDjOXZIdeGuSCNVNx+IfOAlf8GNLuSspvZHnIHj8=",
+        "lastModified": 1797888576,
+        "narHash": "sha256-3YJ+8uucGGUucO6wJZ9Srugk9+qMAiKubuGLJQSq7Eg=",
         "owner": "ndrwstn",
         "repo": "nixautopkgs",
-        "rev": "fd4fbbb34c7a8d6e1ab9dc32467f13a755a8a722",
+        "rev": "8fcbcf3d1761f4481c7cf416d5a59e1ff94337a9",
         "type": "github"
       },
       "original": {
