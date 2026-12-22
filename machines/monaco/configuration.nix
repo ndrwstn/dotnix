@@ -1,6 +1,7 @@
 # machines/monaco/configuration.nix
 { config
 , pkgs
+, inputs
 , ...
 }: {
   # Import secrets configuration
@@ -20,6 +21,17 @@
     recording.enable = true;
     office.enable = true;
   };
+
+  # Essential LaTeX fonts from the private nixfonts flake.
+  fonts.packages = with inputs.nixfonts.packages.${pkgs.stdenv.hostPlatform.system}; [
+    mbtype-equity-a
+    mbtype-equity-a-caps
+    mbtype-equity-a-tab
+    mbtype-concourse-4-tab
+    mbtype-triplicate-a
+    mbtype-triplicate-b
+    times-new-roman
+  ];
 
   # System packages
   environment = {

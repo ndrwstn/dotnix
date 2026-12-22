@@ -46,6 +46,12 @@
     # nixautopkgs flake
     nixautopkgs.url = "github:ndrwstn/nixautopkgs/master";
 
+    # Private licensed fonts (Gitea deploy key required to fetch)
+    nixfonts = {
+      url = "git+ssh://git@gitea.impetuo.us/austin/nixfonts.git";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # MCP servers for AI tooling
     mcp-servers-nix = {
       url = "github:natsukium/mcp-servers-nix";

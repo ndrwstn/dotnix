@@ -306,6 +306,26 @@
         "type": "github"
       }
     },
+    "nixfonts": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797967926,
+        "narHash": "sha256-rXyQF90f+Mks7kgWDHrzDYrZ5sTHIIVsO7jdty0QyHE=",
+        "ref": "refs/heads/master",
+        "rev": "152983342363139c5cc3c822dd063db5df204dd5",
+        "revCount": 1,
+        "type": "git",
+        "url": "ssh://git@gitea.impetuo.us/austin/nixfonts.git"
+      },
+      "original": {
+        "type": "git",
+        "url": "ssh://git@gitea.impetuo.us/austin/nixfonts.git"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1797493581,
@@ -583,6 +603,7 @@
         "mcp-servers-nix": "mcp-servers-nix",
         "nix-darwin": "nix-darwin",
         "nixautopkgs": "nixautopkgs",
+        "nixfonts": "nixfonts",
         "nixpkgs": "nixpkgs_4",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nixvim": "nixvim",

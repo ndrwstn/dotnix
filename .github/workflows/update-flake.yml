@@ -61,6 +61,22 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipPush: true
 
+      - name: Configure Gitea SSH for private nixfonts input
+        env:
+          NIXFONTS_DEPLOY_KEY: ${{ secrets.NIXFONTS_DEPLOY_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          install -m 600 /dev/stdin ~/.ssh/nixfonts_deploy <<< "$NIXFONTS_DEPLOY_KEY"
+          cat >> ~/.ssh/config <<'EOF'
+          Host gitea.impetuo.us
+            HostName gitea.impetuo.us
+            User git
+            IdentityFile ~/.ssh/nixfonts_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking accept-new
+          EOF
+          chmod 600 ~/.ssh/config
+
       - name: Update flake inputs and pin Hydra channels
         env:
           GH_TOKEN: ${{ github.token }}
