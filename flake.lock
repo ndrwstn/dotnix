@@ -313,11 +313,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797967926,
-        "narHash": "sha256-rXyQF90f+Mks7kgWDHrzDYrZ5sTHIIVsO7jdty0QyHE=",
+        "lastModified": 1798003926,
+        "narHash": "sha256-7vYaMjSZiGFRkCVYVZFBDCLw+Q2Eld7d1N4IS9qD6gQ=",
         "ref": "refs/heads/master",
-        "rev": "152983342363139c5cc3c822dd063db5df204dd5",
-        "revCount": 1,
+        "rev": "86945996fdbb7be9bd16aaf1d17d1cf5eb149737",
+        "revCount": 2,
         "type": "git",
         "url": "ssh://git@gitea.impetuo.us/austin/nixfonts.git"
       },
