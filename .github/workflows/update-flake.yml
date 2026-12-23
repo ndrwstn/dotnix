@@ -61,27 +61,15 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipPush: true
 
-      - name: Configure Gitea SSH for private nixfonts input
-        env:
-          NIXFONTS_DEPLOY_KEY: ${{ secrets.NIXFONTS_DEPLOY_KEY }}
-        run: |
-          install -d -m 700 ~/.ssh
-          install -m 600 /dev/stdin ~/.ssh/nixfonts_deploy <<< "$NIXFONTS_DEPLOY_KEY"
-          cat >> ~/.ssh/config <<'EOF'
-          Host gitea.impetuo.us
-            HostName gitea.impetuo.us
-            User git
-            IdentityFile ~/.ssh/nixfonts_deploy
-            IdentitiesOnly yes
-            StrictHostKeyChecking accept-new
-          EOF
-          chmod 600 ~/.ssh/config
-
       - name: Update flake inputs and pin Hydra channels
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          nix flake update
+          # nixfonts is a private Gitea flake input. CI has no route to
+          # Gitea, so update every other input and override nixfonts with the
+          # local stub below for flake evaluation/builds.
+          inputs=$(jq -r '.nodes.root.inputs | keys[] | select(. != "nixfonts")' flake.lock)
+          nix flake update $inputs
           python3 scripts/pin-channel-revisions.py
 
       - name: Update broadcom-sta pin
@@ -91,13 +79,16 @@ jobs:
         run: |
           TODAY="$(date -u +%F)"
           export TODAY
-          nix eval --impure --json --no-update-lock-file .#lib.checkHacksFixes \
+          nix eval --impure --json --no-update-lock-file \
+            --override-input nixfonts "path:$PWD/ci/nixfonts-stub" \
+            .#lib.checkHacksFixes \
             --apply 'h: h.check { today = builtins.getEnv "TODAY"; }'
 
       - name: Validate flake
         run: |
-          nix flake check
-          nix eval --json .#nixosConfigurations.silver.config.nixpkgs.config.permittedInsecurePackages
+          nix flake check --override-input nixfonts "path:$PWD/ci/nixfonts-stub"
+          nix eval --json --override-input nixfonts "path:$PWD/ci/nixfonts-stub" \
+            .#nixosConfigurations.silver.config.nixpkgs.config.permittedInsecurePackages
 
       - name: Verify changed paths
         run: |
@@ -208,7 +199,9 @@ jobs:
           cat > "$build_script" <<'EOF'
           for name in "$@"; do
             echo "==> Building .#nixosConfigurations.${name}.config.system.build.toplevel"
-            nix build --no-link ".#nixosConfigurations.${name}.config.system.build.toplevel"
+            nix build --no-link \
+              --override-input nixfonts "path:$PWD/ci/nixfonts-stub" \
+              ".#nixosConfigurations.${name}.config.system.build.toplevel"
           done
           EOF
           echo "Building staged Linux systems: ${machines[*]}"
