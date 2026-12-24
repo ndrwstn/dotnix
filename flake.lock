@@ -171,11 +171,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1798004072,
-        "narHash": "sha256-QVsiWgW8WKEH49bIHADEPRG16HL+Iw2+PVIaAizm5Jw=",
+        "lastModified": 1798084844,
+        "narHash": "sha256-9MfsSXHgTvAZFdzmY5VyiLtmrxyBdwHihhhu5zqxB58=",
         "owner": "modem-dev",
         "repo": "hunk",
-        "rev": "0dc2f734daec76d78ec5369a478e796d9a49590c",
+        "rev": "d24401ff5e6c140535c22113b061c146824384b8",
         "type": "github"
       },
       "original": {
@@ -709,11 +709,11 @@
         "systems": "systems_3"
       },
       "locked": {
-        "lastModified": 1797970791,
-        "narHash": "sha256-NF3fDnTSisdhkpt+xhoUM2P/Cioap7YZbpsz2smfKac=",
+        "lastModified": 1798051317,
+        "narHash": "sha256-QbgbnYUoSAtFzTlZBcTBNNHDYt1JoTwiRlNo986jJRg=",
         "owner": "vicinaehq",
         "repo": "vicinae",
-        "rev": "70b67a60412f3dbdcd7d11e8a324ca6486e2b515",
+        "rev": "157b02d34e804629dcebce57a88b93a912298559",
         "type": "github"
       },
       "original": {
