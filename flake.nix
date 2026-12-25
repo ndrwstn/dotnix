@@ -64,6 +64,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Redirector browser extension (fork with Nix packaging and Home Manager module)
+    redirector = {
+      url = "github:ndrwstn/Redirector?ref=feat/nix-flake";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Vicinae launcher (Raycast-like for Linux)
     # Note: Not using 'follows' to ensure we use upstream's nixpkgs pin,
     # which aligns with their Cachix cache and avoids unnecessary rebuilds
@@ -87,6 +93,7 @@
     , nixautopkgs
     , mcp-servers-nix
     , vaultconnect
+    , redirector
     , rex
     , vicinae
 

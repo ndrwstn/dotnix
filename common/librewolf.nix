@@ -10,7 +10,7 @@
       librewolf = prev.librewolf.override {
         extraPolicies = import ../lib/librewolf-extensions.nix {
           pkgs = prev;
-          inherit (inputs) vaultconnect;
+          inherit (inputs) vaultconnect redirector;
         };
         extraPrefs = ''
           pref("xpinstall.signatures.required", false);

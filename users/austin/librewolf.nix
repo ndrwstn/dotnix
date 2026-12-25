@@ -1,7 +1,7 @@
 # users/austin/librewolf.nix
 #
 # LibreWolf profile shared by all systems. The package is configured by
-# common/librewolf.nix (VaultConnect, RECAP and the unsigned-extension prefs);
+# common/librewolf.nix (VaultConnect, Redirector, RECAP and the unsigned-extension prefs);
 # Home Manager only manages the profile and VaultConnect's managed settings.
 { lib, ... }:
 {
@@ -9,9 +9,9 @@
     enable = true;
     package = null;
     profiles.default = {
-      # The package policy installs VaultConnect; the Home Manager profile
-      # extensions directory would be replaced by the browser's default uBlock
-      # policy.
+      # The package policy installs VaultConnect and Redirector; the Home Manager
+      # profile extensions directory would be replaced by the browser's default
+      # uBlock policy.
       extensions.packages = lib.mkForce [ ];
       settings = {
         "xpinstall.signatures.required" = false;

@@ -8,13 +8,16 @@
 # directory and replaces the Home Manager symlink.
 #
 # Pinned AMO XPIs are copied into the Nix store unchanged, so their Mozilla
-# signatures remain valid. updates_disabled keeps Firefox from drifting to a
+# signatures remain valid. Fork XPIs come from their own flakes and use the
+# fork's extension ID. updates_disabled keeps Firefox from drifting to a
 # newer AMO version behind Nix's back.
 { pkgs
 , vaultconnect
+, redirector
 }:
 let
   vaultconnectXpi = vaultconnect.packages.${pkgs.stdenv.hostPlatform.system}.vaultconnect-xpi;
+  redirectorXpi = redirector.packages.${pkgs.stdenv.hostPlatform.system}.redirector-xpi;
 
   pinned = { name, url, hash }: pkgs.fetchurl { inherit name url hash; };
 
@@ -38,6 +41,10 @@ in
     "${vaultconnectXpi.extid}" = local {
       xpi = vaultconnectXpi;
       file = "vaultconnect.xpi";
+    };
+    "${redirectorXpi.extid}" = local {
+      xpi = redirectorXpi;
+      file = "redirector.xpi";
     };
     "info@recapthelaw.org" = local { xpi = recap; };
   };
