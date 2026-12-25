@@ -66,7 +66,7 @@
 
     # Redirector browser extension (fork with Nix packaging and Home Manager module)
     redirector = {
-      url = "github:ndrwstn/Redirector?ref=feat/nix-flake";
+      url = "github:ndrwstn/Redirector?ref=dev";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
