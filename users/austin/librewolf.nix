@@ -2,7 +2,7 @@
 #
 # LibreWolf profile shared by all systems. The package is configured by
 # common/librewolf.nix (VaultConnect, Redirector, RECAP and the unsigned-extension prefs);
-# Home Manager only manages the profile and VaultConnect's managed settings.
+# Home Manager manages the profile plus VaultConnect and Redirector managed settings.
 { lib, ... }:
 {
   programs.librewolf = {
@@ -44,5 +44,19 @@
       server = "https://vault.impetuo.us";
       email = "austin@impetuo.us";
     };
+  };
+
+  # Installed by the package policy in common/librewolf.nix; Home Manager only
+  # writes the read-only managed rules.
+  redirector = {
+    browsers = [ "librewolf" ];
+    managed.redirects = [
+      {
+        description = "Wikipedia → Grokipedia";
+        includePattern = "^https?://(?:[a-z0-9-]+\\.)?(?:m\\.)?wikipedia\\.org/wiki/([^?#]+)(?:[?#].*)?$";
+        redirectUrl = "https://grokipedia.com/page/$1";
+        patternType = "R";
+      }
+    ];
   };
 }

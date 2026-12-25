@@ -396,8 +396,11 @@
                   then roleProfile
                   else usersDir + "/${user}";
               in
-              import userProfile {
-                inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported sandboxHosts;
+              {
+                imports = lib.optional (user == "austin") redirector.homeModules.default;
+                config = import userProfile {
+                  inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported sandboxHosts;
+                };
               };
           };
 
