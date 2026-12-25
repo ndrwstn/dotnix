@@ -28,6 +28,16 @@ lib.mkMerge [
         ];
       }
 
+      # Nix Firefox is not Mozilla-signed, and macOS 27 App Data Protection
+      # denies it access to ~/Library/Application Support/Firefox. Home Manager
+      # wraps Firefox per user with a separate, unprotected app-data directory.
+      {
+        programs.firefox = {
+          enable = true;
+          configPath = "Library/Application Support/org.nixos.firefox";
+        };
+      }
+
       # Locally written scripts live in ~/bin; prepend it so they win over the
       # Nix profile. Darwin-only to avoid adding a non-existent directory to
       # PATH on the NixOS hosts.

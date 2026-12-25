@@ -1,5 +1,5 @@
 # users/jessica/default.nix
-{ config, pkgs, unstable, ... }:
+{ config, pkgs, unstable, lib, ... }:
 
 {
   home.username = "jessica";
@@ -16,6 +16,13 @@
 
   # Let Home Manager install and manage itself.
   programs.home-manager.enable = true;
+
+  # Nix Firefox is not Mozilla-signed, and macOS 27 App Data Protection denies
+  # it access to ~/Library/Application Support/Firefox. Home Manager wraps
+  # Firefox per user with a separate, unprotected app-data directory.
+  programs.firefox.enable = pkgs.stdenv.isDarwin;
+  programs.firefox.configPath =
+    lib.mkIf pkgs.stdenv.isDarwin "Library/Application Support/org.nixos.firefox";
 
   # Common packages across all systems
   home.packages = with pkgs; [
