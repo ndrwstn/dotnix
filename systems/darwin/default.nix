@@ -59,6 +59,7 @@ in
     ./login-items.nix
     ./disable-background-services.nix
     ./printers.nix
+    ./time-machine.nix
   ];
 
   # any GUI apps must be added system-wide
