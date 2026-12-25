@@ -228,9 +228,11 @@ Rewrite them as:
 - Use `lib.warn` for missing optional attributes
 - Validate file existence with `builtins.pathExists` before importing
 - Use conditional imports for optional configurations
+- If validation fails with `No space left on device`, a daemon failure, or a server/sandbox restart: stop, report the error, and wait for the user. Do not retry or attempt cleanup.
 
 ## Important Constraints
 - **NEVER use `--switch` commands** - system modifications must be done manually by user
 - **Builds (dry-run) are on-demand only**: Do not initiate `nixos-rebuild build`, `darwin-rebuild build`, or `nix build` unless explicitly requested or actively debugging a specific build problem.
 - **Auto-discovery tests are optional** - the system is stable and rarely changes
 - **Always validate Nix/module/workflow/script changes** with `nix flake check` before considering work complete
+- **Garbage collection is ask-only** - never run `nix-collect-garbage`, `nix store gc`, `nix-store --delete`, profile removals/history wipes, or any `rm` under `/nix/store` without explicit user approval. Treat `/nix/store` as read-only; disk pressure is a blocker to report, not to clean up.
