@@ -70,6 +70,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # GoVault desktop client + gv CLI (fork with Nix flake)
+    govault = {
+      url = "github:ndrwstn/govault?ref=dev";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Vicinae launcher (Raycast-like for Linux)
     # Note: Not using 'follows' to ensure we use upstream's nixpkgs pin,
     # which aligns with their Cachix cache and avoids unnecessary rebuilds
@@ -94,6 +100,7 @@
     , mcp-servers-nix
     , vaultconnect
     , redirector
+    , govault
     , rex
     , vicinae
 
@@ -399,7 +406,7 @@
               {
                 imports = lib.optional (user == "austin") redirector.homeModules.default;
                 config = import userProfile {
-                  inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported sandboxHosts;
+                  inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported sandboxHosts govault;
                 };
               };
           };

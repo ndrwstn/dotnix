@@ -7,6 +7,7 @@
 , mcppkgs
 , lib
 , hunk
+, govault
 , osConfig ? { }
 , hostName ? "unknown"
 , rex ? null
@@ -456,6 +457,9 @@ lib.mkMerge [
 
   # Import rbw (Bitwarden CLI + SSH agent) configuration
   (import ./rbw.nix { inherit config pkgs lib; })
+
+  # Import GoVault (desktop client + gv CLI) configuration.
+  (import ./govault.nix { inherit pkgs lib hostName govault; })
 
   # Import git configuration
   (import ./git.nix { inherit config pkgs lib; })

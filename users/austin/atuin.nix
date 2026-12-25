@@ -54,6 +54,7 @@ let
       "^vault "
       "^rbw "
       "^bw "
+      "^gv "
       # Authentication tokens
       ".*[Tt][Oo][Kk][Ee][Nn].*"
       ".*[Aa][Pp][Ii][-_]?[Kk][Ee][Yy].*"
