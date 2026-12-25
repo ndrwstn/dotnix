@@ -16,6 +16,13 @@
       settings = {
         "xpinstall.signatures.required" = false;
         "extensions.autoDisableScopes" = 0;
+
+        # LibreWolf asks where to save every download by default. Save normal
+        # downloads to Downloads and enable Alt/Option-click to save a link
+        # directly; right-click "Save Link As..." still prompts for a folder.
+        "browser.download.useDownloadDir" = true;
+        "browser.download.folderList" = 1;
+        "browser.altClickSave" = true;
       };
 
       # Local SearXNG instance; only reachable on the LAN or VPN.
