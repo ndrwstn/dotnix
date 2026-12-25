@@ -57,6 +57,13 @@
         redirectUrl = "https://grokipedia.com/page/$1";
         patternType = "R";
       }
+      {
+        description = "Fandom → BreezeWiki";
+        includePattern = "https://*.fandom.com/wiki/*";
+        excludePattern = "https://www.fandom.com/*";
+        redirectUrl = "https://breezewiki.com/$1/wiki/$2";
+        patternType = "W";
+      }
     ];
   };
 }
