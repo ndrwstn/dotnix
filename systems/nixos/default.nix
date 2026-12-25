@@ -1,12 +1,9 @@
 # systems/nixos/default.nix
 # NixOS platform plumbing shared by all NixOS roles.
-{ inputs, lib, ... }:
+{ lib, ... }:
 {
   imports = [
     ./agenix.nix
-    # Registers security.wrappers.vicinae-input-server, which the Vicinae
-    # Home Manager module expects at /run/wrappers/bin/vicinae-input-server.
-    inputs.vicinae.nixosModules.default
   ];
 
   # OpenCode Browse is available to sandbox (virtual) and workstation hosts

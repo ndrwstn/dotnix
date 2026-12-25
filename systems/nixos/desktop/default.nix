@@ -1,6 +1,7 @@
 # systems/nixos/desktop/default.nix
 # Shared graphical-session plumbing and display-manager policy.
 { config
+, inputs
 , lib
 , ...
 }:
@@ -22,6 +23,9 @@ in
     ./gnome.nix
     ./hyprland.nix
     ./i3.nix
+    # Registers security.wrappers.vicinae-input-server, which the Vicinae
+    # Home Manager module expects at /run/wrappers/bin/vicinae-input-server.
+    inputs.vicinae.nixosModules.default
   ];
 
   config = lib.mkMerge [
