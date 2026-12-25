@@ -202,9 +202,10 @@ in
   image.baseName = "NixOS-OPENCODE-${config.system.nixos.label}";
 
   proxmox.partitionTableType = "legacy";
-  # Fixed-size durable disk so /nix has room for local nixos-rebuild runs and
-  # a couple of generations. The image is mostly empty and stays thin on ZFS.
-  virtualisation.diskSize = 16384; # 16 GiB, in MiB
+  # Fixed-size durable disk so /nix has room for full flake checks, local
+  # nixos-rebuild runs, and several generations. The image is mostly empty and
+  # stays thin on ZFS.
+  virtualisation.diskSize = 65536; # 64 GiB, in MiB
   # Root is tmpfs and the durable image disk is fixed-size; the default
   # growpart boot unit would try to grow the nonexistent root block device.
   boot.growPartition = mkForce false;
