@@ -13,6 +13,11 @@ let
     "hyprland"
   ];
   hasWindowManager = name: builtins.elem name windowManagers;
+
+  # Per-user natural scrolling across every GUI session (GNOME, Hyprland, i3).
+  # Consider grouping this and future cross-session GUI switches into a
+  # nested gui attrset later.
+  naturalScrolling = true;
 in
 lib.mkMerge [
   {
@@ -75,6 +80,18 @@ lib.mkMerge [
     };
   })
 
+  # GNOME: natural scrolling for mice and touchpads (per-user via dconf).
+  (lib.mkIf (hasWindowManager "gnome") {
+    dconf.settings = {
+      "org/gnome/desktop/peripherals/mouse" = {
+        natural-scroll = naturalScrolling;
+      };
+      "org/gnome/desktop/peripherals/touchpad" = {
+        natural-scroll = naturalScrolling;
+      };
+    };
+  })
+
   # GNOME: match the Hyprland idle schedule (screensaver at 20 minutes, lock at
   # 60 minutes). GNOME's screensaver activates after idle-delay and locks
   # lock-delay seconds later, so 1200 + 2400 = 3600 seconds total. GNOME's
@@ -103,11 +120,13 @@ lib.mkMerge [
 
   # Hyprland configuration
   (lib.mkIf (hasWindowManager "hyprland")
-    (import ./hyprland { inherit config pkgs unstable lib autopkgs; }))
+    (import ./hyprland {
+      inherit config pkgs unstable lib autopkgs naturalScrolling;
+    }))
 
   # i3 configuration
   (lib.mkIf (hasWindowManager "i3")
-    (import ./i3 { inherit config pkgs unstable lib; }))
+    (import ./i3 { inherit config pkgs unstable lib naturalScrolling; }))
 
   # Vicinae launcher configuration
   (import ./vicinae.nix { inherit config pkgs lib osConfig; })

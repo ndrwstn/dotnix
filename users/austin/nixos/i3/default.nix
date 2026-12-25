@@ -4,6 +4,7 @@
 , pkgs
 , lib
 , unstable
+, naturalScrolling
 , ...
 }:
 
@@ -37,6 +38,13 @@ let
   fileManagerCommand = lib.getExe fileManagerPackage;
   networkEditorPackage = pkgs.networkmanagerapplet;
   audioControlPackage = pkgs.pavucontrol;
+  i3NaturalScrollingScript = pkgs.writeShellScriptBin "i3-natural-scrolling" ''
+    for id in $(${pkgs.xinput}/bin/xinput list --id-only); do
+      ${pkgs.xinput}/bin/xinput set-prop "$id" \
+        "libinput Natural Scrolling Enabled" ${if naturalScrolling then "1" else "0"} \
+        2>/dev/null || true
+    done
+  '';
   i3SystemMenuScript = pkgs.writeShellScriptBin "i3-system-menu" ''
     ${pkgs.i3}/bin/i3-nagbar -t warning -m 'System' \
       -B 'Lock' '${pkgs.systemd}/bin/loginctl lock-session' \
@@ -95,6 +103,10 @@ in
         startup = [
           {
             command = lib.getExe i3SessionEnvironmentScript;
+            notification = false;
+          }
+          {
+            command = lib.getExe i3NaturalScrollingScript;
             notification = false;
           }
           {
