@@ -3,7 +3,8 @@
 ## Build/Validation Commands
 
 ```bash
-# [DEFAULT] Validate flake syntax and structure (SAFE - no system changes)
+# [DEFAULT, capacity permitting] Evaluate flake checks
+# Resource-intensive; read Environment Safety & Resource Limits first
 nix flake check
 
 # [ON DEMAND] Build without switching (SAFE - no system changes, dry run)
@@ -18,8 +19,8 @@ darwin-rebuild build --flake .#<hostname>   # macOS machines
 ### Validation Expectations
 
 - **Documentation-only changes** (`AGENTS.md`, `README.md`, `DARWIN.md`, notes): review for correctness, examples, and internal consistency. Full Nix validation is usually not required.
-- **Nix/module/workflow/script changes**: run `nix flake check` as the default validation before considering work complete.
-- **Machine-specific configuration changes**: `nix flake check` remains sufficient by default.
+- **Nix/module/workflow/script changes**: validate proportionally to the change. Always run cheap checks (parse changed files, review the diff). Run `nix flake check` when the environment has enough CPU, memory, and `/nix` headroom, or when explicitly required and safe. If a full check cannot run safely, report what was skipped instead of forcing it.
+- **Machine-specific configuration changes**: the same proportional validation applies; `nix flake check` is sufficient when safe, not mandatory in a constrained environment.
 - **Builds (dry-run) are on-demand only**: Do not initiate `nixos-rebuild build`, `darwin-rebuild build`, or `nix build` unless explicitly requested or actively debugging a specific build problem.
 - **System-aware validation**: Only validate the relevant system for the change:
   - **Darwin changes** → validate on the darwin host (monaco)
@@ -27,6 +28,45 @@ darwin-rebuild build --flake .#<hostname>   # macOS machines
   - **Cross-cutting changes** (lib/, overlays/, flake.nix) → validate on whatever host makes sense (monaco is the default work host)
   - **Never build NixOS configurations on darwin** (`nix build .#nixosConfigurations.*` and `nixos-rebuild build .#<nixos-host>`) unless explicitly told to.
 - **Never use `--switch` commands**. Agents may validate and build, but must not apply system changes.
+
+## Environment Safety & Resource Limits
+
+The environment running the agent may be a shared sandbox, container, or a host
+whose editor/server runs alongside it. Keep it healthy; validation requirements
+never justify destabilizing the environment.
+
+### Before any potentially heavy Nix command
+
+Heavy commands include `nix flake check`, `nix eval` that forces a full system
+configuration, `nix build`, `nixos-rebuild build`, and `darwin-rebuild build`.
+Before running one:
+
+- Check available memory, swap, and `/nix` space (`free -h`, `df -h /nix`).
+- Leave headroom for the editor/agent/server process. Do not start a command
+  whose expected peak usage could consume the last available GiB.
+- Run heavy commands one at a time. Never parallelize Nix evaluations or builds.
+- In constrained environments (small RAM, no swap, container/sandbox, or the
+  agent server shares the host), prefer cheap checks unless capacity is clearly
+  sufficient.
+- If capacity is insufficient, do not run the command. Report what was and was
+  not validated, and ask before doing anything heavier.
+
+### Safe default checks
+
+These are always acceptable when relevant:
+
+- `nix-instantiate --parse <changed files>` for syntax
+- `git diff --check`
+- Reviewing the diff and relevant generated configuration
+
+### Never do this to unblock validation
+
+- Do not retry a command after an OOM kill, daemon failure, server restart,
+  or service death.
+- Do not switch to a different heavy command to work around the failure.
+- Do not parallelize or raise memory/time limits to force the check through.
+- Do not run garbage collection, delete store paths, kill daemons, or restart
+  services to make room. Report the resource failure and stop.
 
 ## Code Architecture & Patterns
 
@@ -228,11 +268,11 @@ Rewrite them as:
 - Use `lib.warn` for missing optional attributes
 - Validate file existence with `builtins.pathExists` before importing
 - Use conditional imports for optional configurations
-- If validation fails with `No space left on device`, a daemon failure, or a server/sandbox restart: stop, report the error, and wait for the user. Do not retry or attempt cleanup.
+- If any command is OOM-killed, reports `Killed process`, exhausts disk space, times out under resource pressure, or is followed by a daemon failure or server/sandbox restart: stop immediately, report the command and diagnostics, and wait for the user. Do not retry, substitute another heavy command, or clean up resources without approval.
 
 ## Important Constraints
 - **NEVER use `--switch` commands** - system modifications must be done manually by user
 - **Builds (dry-run) are on-demand only**: Do not initiate `nixos-rebuild build`, `darwin-rebuild build`, or `nix build` unless explicitly requested or actively debugging a specific build problem.
 - **Auto-discovery tests are optional** - the system is stable and rarely changes
-- **Always validate Nix/module/workflow/script changes** with `nix flake check` before considering work complete
+- **Validate proportionally** - use the strongest check that is safe in the current environment; never destabilize the host/sandbox to run a check (see Environment Safety & Resource Limits)
 - **Garbage collection is ask-only** - never run `nix-collect-garbage`, `nix store gc`, `nix-store --delete`, profile removals/history wipes, or any `rm` under `/nix/store` without explicit user approval. Treat `/nix/store` as read-only; disk pressure is a blocker to report, not to clean up.
