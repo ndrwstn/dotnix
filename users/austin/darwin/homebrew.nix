@@ -59,7 +59,7 @@
       "ltspice"
       "kicad"
       "krita"
-      "little-snitch" # $$$
+      "little-snitch@6" # intentionally stay on major version 6; do not upgrade to 7
       "meshlab"
       # "localsend"
       # "maccy"
