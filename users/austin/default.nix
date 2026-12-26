@@ -459,7 +459,7 @@ lib.mkMerge [
   (import ./rbw.nix { inherit config pkgs lib; })
 
   # Import GoVault (desktop client + gv CLI) configuration.
-  (import ./govault.nix { inherit pkgs lib hostName govault; })
+  (import ./govault.nix { inherit pkgs lib govault; })
 
   # Import git configuration
   (import ./git.nix { inherit config pkgs lib; })
