@@ -119,12 +119,13 @@ in
       };
     };
 
-    # Disable GNOME Keyring entirely to prevent SSH agent conflicts
-    # rbw owns SSH_AUTH_SOCK; no OS keyring is used for unlock.
-    # Use mkForce to override the GNOME desktop manager's automatic enablement
-    gnome.gnome-keyring.enable = lib.mkForce false;
+    # GNOME Keyring provides the freedesktop Secret Service used by GoVault
+    # and other desktop apps. Its SSH agent was removed in gnome-keyring 50,
+    # and GCR's replacement stays disabled below, so rbw remains the only
+    # SSH agent and owner of SSH_AUTH_SOCK.
+    gnome.gnome-keyring.enable = true;
 
-    # Disable GCR's SSH agent socket as well; it otherwise runs
+    # Disable GCR's SSH agent socket; it otherwise runs
     # `systemctl --user set-environment SSH_AUTH_SOCK=%t/gcr/ssh` and
     # overwrites the rbw SSH agent socket in the user manager.
     gnome.gcr-ssh-agent.enable = lib.mkForce false;
