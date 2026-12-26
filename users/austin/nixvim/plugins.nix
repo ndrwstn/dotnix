@@ -289,6 +289,7 @@
               checkFrequency = "save";
               enabled = [
                 "markdown"
+                "latex"
                 "tex"
                 "plaintex"
                 "text"
