@@ -277,23 +277,27 @@
           enable = true;
           # USLEGAL defines citation keys with custom \create* macros, not BibTeX,
           # so texlab flags every \cite key as UndefinedCitation (code 11).
-          # Drop only those diagnostics in USLEGAL documents; keep UndefinedLabel
-          # (code 10) and all other texlab diagnostics.
+          # Drop only those diagnostics in recognized USLEGAL documents,
+          # resolving included files through their VimTeX main document instead
+          # of looking for the word "uslegal" in the first 80 buffer lines.
+          # Keep UndefinedLabel (code 10) and all other texlab diagnostics, and
+          # leave ordinary LaTeX documents untouched.
           extraOptions.handlers."textDocument/publishDiagnostics".__raw = ''
             function(err, result, ctx)
-              local function is_uslegal(uri)
-                local bufnr = vim.uri_to_bufnr(uri)
-                if not vim.api.nvim_buf_is_loaded(bufnr) then
-                  return false
+              local ok_policy, policy = pcall(require, "uslegal.policy")
+              local ok_context, uslegal_context = pcall(require, "uslegal.context")
+              if ok_policy and ok_context
+                  and result and result.uri and result.diagnostics then
+                local ok_doc, doc_ctx = pcall(function()
+                  local path = vim.uri_to_fname(result.uri)
+                  return uslegal_context.context_for_path(path)
+                end)
+                if ok_doc and doc_ctx and doc_ctx.is_uslegal then
+                  result.diagnostics = policy.filter_texlab_diagnostics(
+                    result.diagnostics,
+                    true
+                  )
                 end
-                local preamble = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, 80, false), "\n")
-                return preamble:find("uslegal", 1, true) ~= nil
-              end
-
-              if result and result.uri and result.diagnostics and is_uslegal(result.uri) then
-                result.diagnostics = vim.tbl_filter(function(d)
-                  return not (d.code == 11 and d.message == "Undefined reference")
-                end, result.diagnostics)
               end
 
               return vim.lsp.handlers["textDocument/publishDiagnostics"](err, result, ctx)
@@ -454,6 +458,93 @@
       settings = {
         # Focus the list when opened so its keymaps work immediately.
         focus = true;
+        # Custom USLEGAL modes are implemented in the diagnostics Lua modules;
+        # their sources are registered at runtime via Trouble's custom source
+        # API. These modes are used only for recognized USLEGAL documents.
+        modes = {
+          uslegal = {
+            desc = "USLEGAL diagnostics";
+            auto_open = false;
+            auto_close = false;
+            auto_preview = false;
+            auto_refresh = false;
+            focus = false;
+            pinned = false;
+            open_no_results = true;
+            warn_no_results = true;
+            max_items = 500;
+            win = {
+              type = "split";
+              position = "bottom";
+              size = 12;
+            };
+            keys = {
+              j = "next";
+              k = "prev";
+            };
+            sections = [
+              {
+                title = "{hl:Title}COMPILATION{hl} {count}";
+                source = "uslegal.compilation";
+                sort = [ "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+              {
+                title = "{hl:Title}WRITING{hl} {count}";
+                source = "uslegal.writing";
+                sort = [ "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+              {
+                title = "{hl:Title}TECHNICAL{hl} {count}";
+                source = "uslegal.technical";
+                sort = [ "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+            ];
+          };
+          uslegal_all = {
+            desc = "USLEGAL diagnostics (all/inventory)";
+            auto_open = false;
+            auto_close = false;
+            auto_preview = false;
+            auto_refresh = false;
+            focus = false;
+            pinned = false;
+            open_no_results = true;
+            warn_no_results = true;
+            max_items = 500;
+            win = {
+              type = "split";
+              position = "bottom";
+              size = 12;
+            };
+            keys = {
+              j = "next";
+              k = "prev";
+            };
+            sections = [
+              {
+                title = "{hl:Title}COMPILATION{hl} {count}";
+                source = "uslegal.all_compilation";
+                sort = [ "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+              {
+                title = "{hl:Title}WRITING{hl} {count}";
+                source = "uslegal.all_writing";
+                sort = [ "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+              {
+                title = "{hl:Title}TECHNICAL{hl} {count}";
+                source = "uslegal.all_technical";
+                sort = [ "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+            ];
+          };
+        };
       };
     };
 
@@ -503,10 +594,14 @@
           "*.toa"
           "_minted*"
         ];
-        quickfix_ignore_filters = [
-          "Underfull"
-          "Overfull"
-        ];
+        # VimTeX still parses and collects quickfix findings, but the
+        # diagnostics module owns automatic presentation:
+        #   * recognized USLEGAL documents route compiler results to Trouble,
+        #   * ordinary LaTeX keeps native quickfix behavior reproduced by the
+        #     dispatcher (including the previous Underfull/Overfull filter).
+        # Layout filtering therefore moves downstream of VimTeX's parser so
+        # USLEGAL proof/final and the inventory can inspect layout warnings.
+        quickfix_mode = 0;
       };
     };
 

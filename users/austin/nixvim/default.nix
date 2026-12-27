@@ -53,4 +53,5 @@ lib.mkMerge [
   (import ./plugins.nix { inherit pkgs texlivePackage lib; })
   (import ./options.nix)
   (import ./extra.nix { inherit pkgs unstable config; })
+  (import ./diagnostics.nix)
 ]
