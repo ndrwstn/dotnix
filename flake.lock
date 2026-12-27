@@ -120,6 +120,27 @@
         "type": "github"
       }
     },
+    "govault": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798242041,
+        "narHash": "sha256-pBYZqLxh83jknFnOr1OIcrZ8T2UvPrfXXOjA69xBF1w=",
+        "owner": "ndrwstn",
+        "repo": "govault",
+        "rev": "b7481d55661bce84828129c323175b46587fd073",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ndrwstn",
+        "ref": "dev",
+        "repo": "govault",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -578,6 +599,27 @@
         "type": "github"
       }
     },
+    "redirector": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798232605,
+        "narHash": "sha256-sjkaMsk3XFHSc0sTxB1ZpIW0TyUKAFG9VNPT8T/5UPE=",
+        "owner": "ndrwstn",
+        "repo": "Redirector",
+        "rev": "b367d9707dac793bf55f30d80cc6c26699184ba7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ndrwstn",
+        "ref": "dev",
+        "repo": "Redirector",
+        "type": "github"
+      }
+    },
     "rex": {
       "inputs": {
         "nixpkgs": "nixpkgs_6"
@@ -597,6 +639,7 @@
       "inputs": {
         "agenix": "agenix",
         "darwin-login-items": "darwin-login-items",
+        "govault": "govault",
         "home-manager": "home-manager",
         "hunk": "hunk",
         "impermanence": "impermanence",
@@ -607,6 +650,7 @@
         "nixpkgs": "nixpkgs_4",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "nixvim": "nixvim",
+        "redirector": "redirector",
         "rex": "rex",
         "vaultconnect": "vaultconnect",
         "vicinae": "vicinae"
