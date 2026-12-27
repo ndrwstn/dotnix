@@ -1,0 +1,3 @@
+-- CI stub for the private rex-config flake input.
+-- Sandboxes link this path into ~/.config/rex/init.lua; build checks only need
+-- the file to exist.

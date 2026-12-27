@@ -448,7 +448,7 @@ lib.mkMerge [
   (import ./tmux.nix { inherit config pkgs lib; })
 
   # Import Rex terminal multiplexer support
-  (import ./rex.nix { inherit config pkgs lib rex rexSupported hostName sandboxHosts; })
+  (import ./rex.nix { inherit lib rex rexSupported; })
 
   # Import sesh session manager
   (import ./sesh.nix { inherit config pkgs lib; })
