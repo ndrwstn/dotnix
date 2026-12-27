@@ -264,7 +264,33 @@
 
       servers = {
         # tex
-        texlab.enable = true;
+        texlab = {
+          enable = true;
+          # USLEGAL defines citation keys with custom \create* macros, not BibTeX,
+          # so texlab flags every \cite key as UndefinedCitation (code 11).
+          # Drop only those diagnostics in USLEGAL documents; keep UndefinedLabel
+          # (code 10) and all other texlab diagnostics.
+          config.handlers."textDocument/publishDiagnostics".__raw = ''
+            function(err, result, ctx)
+              local function is_uslegal(uri)
+                local bufnr = vim.uri_to_bufnr(uri)
+                if not vim.api.nvim_buf_is_loaded(bufnr) then
+                  return false
+                end
+                local preamble = table.concat(vim.api.nvim_buf_get_lines(bufnr, 0, 80, false), "\n")
+                return preamble:find("uslegal", 1, true) ~= nil
+              end
+
+              if result and result.uri and result.diagnostics and is_uslegal(result.uri) then
+                result.diagnostics = vim.tbl_filter(function(d)
+                  return not (d.code == 11 and d.message == "Undefined reference")
+                end, result.diagnostics)
+              end
+
+              return vim.lsp.handlers["textDocument/publishDiagnostics"](err, result, ctx)
+            end
+          '';
+        };
         # nix
         nil_ls.enable = true;
         # python
