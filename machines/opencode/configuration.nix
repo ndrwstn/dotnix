@@ -1,9 +1,10 @@
 # Reusable OpenCode v2 Proxmox template.
-{ config, lib, modulesPath, opencode, pkgs, ... }:
+{ config, inputs, lib, modulesPath, opencode, pkgs, ... }:
 
 let
   cfg = config.opencodeTemplate;
   inherit (lib) mkDefault mkForce;
+  rexConfig = inputs."rex-config";
 
   # The NixOS disk-image builder runs its copy/mkfs phase inside QEMU. Enable
   # parallel execution for that VM and cap it so it does not consume every
@@ -503,7 +504,17 @@ in
       stateVersion = "24.05";
     };
 
-    xdg.enable = true;
+    # REX resolves lib/ and config/ relative to init.lua's path, so link the
+    # pinned repo snapshot pieces beside init.lua. The runtime projects/
+    # registry stays a writable directory outside the Nix store.
+    xdg = {
+      enable = true;
+      configFile = {
+        "rex/init.lua".source = "${rexConfig}/init.lua";
+        "rex/lib".source = "${rexConfig}/lib";
+        "rex/config".source = "${rexConfig}/config";
+      };
+    };
     programs = {
       home-manager.enable = true;
       zsh = {
@@ -518,10 +529,7 @@ in
         '';
       };
       bat.enable = true;
-      rex = {
-        enable = true;
-        config = ../../users/austin/rex/init.lua;
-      };
+      rex.enable = true;
       ssh = {
         enable = true;
         enableDefaultConfig = false;

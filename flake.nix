@@ -52,6 +52,14 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # REX config object (private Gitea repo). Sandboxes consume this pinned
+    # snapshot immutably; personal hosts deploy the working checkout manually
+    # with the REX repo's bin/deploy-config.
+    rex-config = {
+      url = "git+ssh://git@gitea.impetuo.us/austin/rex-config.git?ref=dev";
+      flake = false;
+    };
+
     # MCP servers for AI tooling
     mcp-servers-nix = {
       url = "github:natsukium/mcp-servers-nix";

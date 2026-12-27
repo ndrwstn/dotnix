@@ -65,10 +65,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # nixfonts is a private Gitea flake input. CI has no route to
-          # Gitea, so update every other input and override nixfonts with the
-          # local stub below for flake evaluation/builds.
-          inputs=$(jq -r '.nodes.root.inputs | keys[] | select(. != "nixfonts")' flake.lock)
+          # nixfonts and rex-config are private Gitea flake inputs. CI has no
+          # route to Gitea, so update every other input and override both with
+          # the local stubs below for flake evaluation/builds.
+          inputs=$(jq -r '.nodes.root.inputs | keys[] | select(. != "nixfonts" and . != "rex-config")' flake.lock)
           nix flake update $inputs
           python3 scripts/pin-channel-revisions.py
 
@@ -81,13 +81,18 @@ jobs:
           export TODAY
           nix eval --impure --json --no-update-lock-file \
             --override-input nixfonts "path:$PWD/ci/nixfonts-stub" \
+            --override-input rex-config "path:$PWD/ci/rex-config-stub" \
             .#lib.checkHacksFixes \
             --apply 'h: h.check { today = builtins.getEnv "TODAY"; }'
 
       - name: Validate flake
         run: |
-          nix flake check --override-input nixfonts "path:$PWD/ci/nixfonts-stub"
-          nix eval --json --override-input nixfonts "path:$PWD/ci/nixfonts-stub" \
+          nix flake check \
+            --override-input nixfonts "path:$PWD/ci/nixfonts-stub" \
+            --override-input rex-config "path:$PWD/ci/rex-config-stub"
+          nix eval --json \
+            --override-input nixfonts "path:$PWD/ci/nixfonts-stub" \
+            --override-input rex-config "path:$PWD/ci/rex-config-stub" \
             .#nixosConfigurations.silver.config.nixpkgs.config.permittedInsecurePackages
 
       - name: Verify changed paths
@@ -201,6 +206,7 @@ jobs:
             echo "==> Building .#nixosConfigurations.${name}.config.system.build.toplevel"
             nix build --no-link \
               --override-input nixfonts "path:$PWD/ci/nixfonts-stub" \
+              --override-input rex-config "path:$PWD/ci/rex-config-stub" \
               ".#nixosConfigurations.${name}.config.system.build.toplevel"
           done
           EOF
