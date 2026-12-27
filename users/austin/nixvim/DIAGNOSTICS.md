@@ -61,26 +61,98 @@ or alter the existing LanguageTool endpoint/language/checkFrequency.
 
 One Trouble pane is shared for the active USLEGAL document. Manual toggle
 (`<leader>xx`/`<leader>xa`) opens the pane even when there are no current
-findings (sections show zero counts); automatic opening only occurs for
-stage-visible compilation findings.
+findings; empty sections are suppressed by Trouble and are not rendered.
+Automatic opening only occurs for stage-visible compiler findings.
 
-- **COMPILATION** — VimTeX quickfix findings, including USLEGAL validation,
-  errors, missing files, references, placeholders/citations, layout.
-- **WRITING** — LTeX+ / LanguageTool and Typos.
-- **TECHNICAL** — TexLab, ChkTeX, other structural findings.
+Exactly five sections are defined, in this order, in one pane:
 
-These are three sections within one pane; Trouble folding is available. Within each section items are sorted by stage priority rank,
-then document position. The window title/winbar shows the recognized
-stage, e.g. `USLEGAL · REVIEW`; the inventory shows `USLEGAL · REVIEW · ALL`.
+1. **COMPILATION** — VimTeX/LuaLaTeX findings about compiling or producing
+   the document: actual compiler errors, undefined control sequences,
+   missing files/packages, syntax failures, USLEGAL validation errors,
+   unfinished placeholders, missing/invalid metadata, non-citation
+   cross-reference problems, package warnings, font/glyph problems, and
+   stage-visible Overfull/Underfull box findings. Citation-specific findings
+   are excluded here (they go to CITATION).
+2. **CITATION** — Missing/undefined citations, broken citation forms,
+   generation failures, invalid options, required pincites, agent-marked
+   citations, unsupported agent/verification warnings, citation-specific
+   record/exhibit problems, and genuine citation-specific compiler or
+   language-server findings. Ordinary LaTeX labels/figures are not
+   automatically treated as citation errors.
+3. **SPELLING** — Word-level mechanical findings: Typos diagnostics,
+   LTeX+/LanguageTool spelling rule diagnostics (for example
+   `MORFOLOGIK_RULE_EN_US` and locale variants), and other reliably
+   identified spelling findings. Native Neovim spell highlighting is
+   preserved and is not duplicated into this section.
+4. **WRITING** — Grammar, agreement, word usage, repeated words,
+   punctuation, sentence construction, capitalization, and style
+   recommendations from LTeX+/LanguageTool. LanguageTool findings are not
+   put in SPELLING unless reliably identified as spelling; an ambiguous
+   prose finding stays here.
+5. **TECHNICAL** — ChkTeX recommendations (including spacing around
+   citation commands), LaTeX source conventions, non-citation TexLab
+   structural diagnostics, and other editor/technical findings.
+
+Both custom modes use the same order and sources:
+`uslegal` (`compilation`, `citation`, `spelling`, `writing`, `technical`)
+and `uslegal_all` (`all_*` equivalents). Trouble suppresses empty sections
+automatically; no placeholder headings are generated for empty sections.
+Within ordinary sections items sort by stage priority rank, then document
+position. Within **CITATION** the internal order is:
+
+1. Missing or undefined citations.
+2. Broken citation forms, generation failures, invalid options, and
+   required pincites.
+3. Other citation errors (including citation record/exhibit problems).
+4. Agent-marked citations and verification warnings.
+5. Other citation advisories.
+
+Existing priority and document ordering are secondary criteria within
+comparable groups. The window title/winbar shows the recognized stage, e.g.
+`USLEGAL · REVIEW`; the inventory shows `USLEGAL · REVIEW · ALL`.
 
 - Ordinary view mode: `uslegal`
 - Comprehensive inventory mode: `uslegal_all`
 
-Compilation findings first, critical before lesser priority, logical
-document order within comparable groups. Message, basename/file, position,
-producer, and available rule code are shown. The pane uses a bottom split
-of bounded height; automatic preview is disabled. No second diagnostic
-window or native quickfix window is opened for USLEGAL compiles.
+Message, basename/file, position, producer, and available rule code are
+shown. The pane uses a bottom split of bounded height; automatic preview is
+disabled. No second diagnostic window or native quickfix window is opened
+for USLEGAL compiles.
+
+### Section classification model
+
+Producer, category, display section, display priority, stage visibility,
+original severity, and automatic-opening eligibility are separate concepts.
+`policy.section_for(category, producer)` (backed by `config.section_order`,
+`config.section_by_category`, and `config.section_producer_overrides`) is the
+single helper assigning each record to exactly one section; producer alone
+does not choose the section. Unknown categories fall back visibly to
+TECHNICAL rather than being dropped. Original diagnostic severity, source,
+code, filename, position, and raw metadata are preserved.
+
+### Citation detection
+
+Compiler/language-server citation messages are classified with specific
+patterns in `config.citation_patterns` (normalized for case, whitespace/line
+wrapping, LaTeX quoting, and package prefixes such as `uslegal_citation`).
+Recognized forms include confirmed USLEGAL forms such as `No citation 'KEY'
+found...`, `No citation index form found...`, `For 'KEY', no 'FORM' written
+citation form found...`, `For 'KEY' no citation option 'OPTION' found...`,
+`Failed to generate citation key...`, `citation_select failed!`,
+`Citations require pincite...`, agent-marked citation warnings, unsupported
+agent values, plus conventional `Citation 'KEY' undefined`, `Undefined
+citation`, and `There were undefined citations` forms.
+
+Missing/broken/verification citation categories remain visible in every stage;
+agent-marked citations retain the existing stage-aware behavior (deferred in
+rough/proof, attention in review, critical in final). Actual compiler errors
+are not hidden even if their text matches a normally deferred category. LTeX
+prose messages that merely mention "citation" stay in WRITING; ChkTeX spacing
+findings mentioning a citation command stay in TECHNICAL.
+
+The narrow TexLab USLEGAL false-positive suppression remains unchanged
+(`code == 11` + `"Undefined reference"` only); genuine non-citation TexLab
+labels/references remain TECHNICAL.
 
 ### Document scope
 
@@ -152,9 +224,13 @@ In the ordinary view, exact TexLab duplicates of a visible VimTeX
 compiler finding are omitted at presentation time using canonical file
 path + line + normalized message (whitespace/case/trailing punctuation
 normalized). This is intentionally conservative: different messages on
-the same line remain separate. The inventory preserves producer overlap
-so duplicates can be investigated. Original diagnostics/quickfix results
-are not destroyed.
+the same line remain separate.
+
+Typos and LTeX spelling findings are not aggressively deduplicated by line
+number; when both identify an apparent misspelling, both may remain visible
+rather than risk discarding a useful correction. The comprehensive inventory
+retains producer overlap so duplicates/overlaps can be investigated.
+Original diagnostics/quickfix results are not destroyed.
 
 ## USLEGAL document identification and stages
 
@@ -209,6 +285,10 @@ Initial presentation priorities (edit in `config.lua`):
 | Missing files            | CRITICAL  | CRITICAL  | CRITICAL  | CRITICAL  |
 | Undefined commands       | CRITICAL  | CRITICAL  | CRITICAL  | CRITICAL  |
 | USLEGAL errors           | CRITICAL  | CRITICAL  | CRITICAL  | CRITICAL  |
+| Missing/undefined citations | CRITICAL | CRITICAL | CRITICAL | CRITICAL |
+| Broken citation forms/options/pincites | ATTENTION | ATTENTION | ATTENTION | ATTENTION |
+| Other citation errors/verification | ATTENTION | ATTENTION | ATTENTION | ATTENTION |
+| Citation advisories      | ADVISORY  | ADVISORY  | ADVISORY  | ADVISORY  |
 | Unfinished placeholders  | DEFERRED  | ATTENTION | ATTENTION | CRITICAL  |
 | Agent-marked citations   | DEFERRED  | ATTENTION | DEFERRED  | CRITICAL  |
 | Unresolved references    | ATTENTION | ATTENTION | ATTENTION | CRITICAL  |
@@ -261,10 +341,16 @@ splits are created for ordinary jumps.
 
 - Clean successful USLEGAL compile with no stage-visible compiler
   findings: Trouble is not opened.
-- Successful compile with stage-visible compiler warnings or compile
-  failure with usable compiler findings: Trouble opens automatically
-  without stealing focus, moving the cursor, entering insert-window
-  behavior, or jumping to a finding.
+- Automatic opening eligibility is based on finding **origin** and stage
+  visibility, not display section: if at least one stage-visible finding
+  came from the current VimTeX compilation snapshot (including compiler
+  findings displayed under CITATION), Trouble opens automatically without
+  stealing focus, moving the cursor, entering insert-window behavior, or
+  jumping to a finding.
+- A missing citation or agent-marked citation warning (when stage-visible)
+  is a compiler finding and qualifies for automatic opening; LanguageTool/
+  Typos/ChkTeX/TexLab editor diagnostics do not, even if they land in
+  CITATION or SPELLING.
 - If Trouble is already open, it refreshes in place (one pane, no second
   window). A background compile for another document updates only that
   document's snapshot and does not replace the visible document's view.
@@ -291,10 +377,15 @@ Edit `users/austin/nixvim/diagnostics/config.lua`:
   tables). This is the primary knob for what is prominent per stage.
 - Add future USLEGAL classes: add the exact class name to
   `M.document_classes` (and update tests/docs if desired).
-- Classification patterns: `M.compiler_patterns`.
+- Display sections and order: `M.section_order`,
+  `M.section_by_category`, `M.section_producer_overrides`.
+- Citation detection and internal order: `M.citation_patterns`,
+  `M.citation_package_prefixes`, `M.citation_rank_by_category`.
+- Automatic opening origin rule: `M.auto_open_origins`.
+- Classification patterns: `M.compiler_patterns` and citation patterns.
 - LanguageTool rule-specific mappings: `M.ltex.rule_categories`
-  (lowercase rule id keys) or adjust `spelling_codes`, `style_codes`,
-  `punctuation_codes`.
+  (lowercase rule id keys) or adjust `spelling_codes`,
+  `style_codes`, `punctuation_codes`.
 - ChkTeX warning overrides: `M.chktex.category_overrides` (e.g.
   `["13"] = "punctuation"`).
 - TexLab citation filter code/message values: `M.texlab` (keep narrow).
@@ -357,6 +448,16 @@ For recognized USLEGAL buffers:
 - Compiler categories depend on VimTeX's parsed messages and narrowly
   scoped patterns where explicit codes are unavailable; unusual engine
   messages may remain `compiler_warning`/`unknown` (still visible).
+- Citation detection is pattern/package-prefix based (with package prefix
+  `uslegal_citation` as a fallback for otherwise unrecognized citation
+  package messages). Unusual new phrasings not matching the configured
+  patterns may appear as generic compiler warnings until `citation_patterns`
+  is extended; they are never silently dropped.
+- Spelling detection relies on LTeX/LanguageTool rule identifiers (locale
+  variants supported) or reliable spelling wording when metadata is absent;
+  ambiguous prose findings remain in WRITING. Native Neovim spell highlights
+  are not imported as diagnostics, and Typos/LTeX spelling overlaps are not
+  aggressively deduplicated.
 - LTeX does not always expose enough structure to separate grammar,
   punctuation, and style; ambiguous LTeX findings default to grammar
   (ordinary prose feedback).
@@ -411,6 +512,12 @@ Monaco manually (e.g. `darwin-rebuild switch --flake .#monaco`), verify:
 7. An unrelated quickfix-producing tool does not corrupt USLEGAL snapshots.
 8. Compile while editing an included file still associates results with
    the correct main document.
+9. Compile a document with only a missing-citation compiler warning: Trouble
+   opens automatically and shows CITATION (with CITATION after COMPILATION
+   when both populated). Spelling-only editor diagnostics do not auto-open.
+10. Confirm empty sections are not rendered and the five section order is
+    `COMPILATION, CITATION, SPELLING, WRITING, TECHNICAL` in both `uslegal`
+    and `<leader>xa` inventory views.
 
 ## Disable / revert
 

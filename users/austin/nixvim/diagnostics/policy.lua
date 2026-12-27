@@ -84,29 +84,97 @@ function M.rank(priority)
   return config.priority_rank[priority] or config.priority_rank.ATTENTION
 end
 
+local known_sections = {}
+for _, section in ipairs(config.section_order or {}) do
+  known_sections[section] = true
+end
+
+local function normalize_message(message)
+  local text = lower(message)
+  text = text:gsub("%s+", " ")
+  text = text:gsub("^%s+", ""):gsub("%s+$", "")
+  return text
+end
+
+local function is_error_input(input)
+  return input.severity == ERROR or input.qf_type == "E" or input.qf_type == "e"
+end
+
+local function matches_citation_package(msg_l)
+  for _, prefix in ipairs(config.citation_package_prefixes or {}) do
+    if msg_l:find(lower(prefix), 1, true) then
+      return true
+    end
+  end
+  return false
+end
+
+local function classify_citation_message(msg_l)
+  local patterns = config.citation_patterns or {}
+  local order = {
+    "citation_verification",
+    "agent_citations",
+    "citation_form_error",
+    "citation_error",
+    "missing_citation",
+    "citation_advisory",
+  }
+  for _, category in ipairs(order) do
+    if matches_any(msg_l, patterns[category]) then
+      return category
+    end
+  end
+  return nil
+end
+
+-- Centralized display-section assignment. Independent from priority,
+-- stage visibility, original severity, and automatic-opening eligibility.
 function M.section_for(category, producer)
-  if config.writing_categories[category] then
-    return "writing"
+  category = category or "unknown"
+  local overrides = config.section_producer_overrides or {}
+  local by_producer = overrides[producer or ""]
+  local section = by_producer and by_producer[category] or nil
+  if not section then
+    section = (config.section_by_category or {})[category]
   end
-  if producer == "ltex" or producer == "typos" then
-    return "writing"
+  if not section or not known_sections[section] then
+    section = "technical"
   end
-  if producer == "vimtex" then
-    return "compilation"
+  return section
+end
+
+function M.citation_rank(category)
+  return (config.citation_rank_by_category or {})[category or ""]
+end
+
+-- Automatic compile-result opening eligibility is based on finding origin,
+-- not on display section. Callers pass stage-visible records (ordinary view).
+function M.should_auto_open(records)
+  local origins = config.auto_open_origins or {}
+  for _, record in ipairs(records or {}) do
+    if origins[record.origin] then
+      return true
+    end
   end
-  return "technical"
+  return false
 end
 
 local function classify_ltex(input, msg_l, code_l)
   local overrides = config.ltex.rule_categories
-  if overrides[code_l] then
-    return overrides[code_l]
-  end
   local raw_code = code_string(input.code)
   if raw_code ~= "" and overrides[raw_code] then
     return overrides[raw_code]
   end
-  if matches_any(code_l, config.ltex.spelling_codes) or matches_any(msg_l, config.ltex.spelling_messages) then
+  if overrides[code_l] then
+    return overrides[code_l]
+  end
+  -- Rule identifiers are preferred over message matching. Substring matching
+  -- supports locale variants such as MORFOLOGIK_RULE_EN_US / EN_GB.
+  if matches_any(code_l, config.ltex.spelling_codes) then
+    return "spelling"
+  end
+  -- Reliable spelling wording is only a fallback when rule metadata is absent.
+  if code_l == "" and matches_any(msg_l, config.ltex.spelling_messages) then
     return "spelling"
   end
   if matches_any(code_l, config.ltex.style_codes) then
@@ -115,7 +183,7 @@ local function classify_ltex(input, msg_l, code_l)
   if matches_any(code_l, config.ltex.punctuation_codes) or matches_any(msg_l, config.ltex.punctuation_messages) then
     return "punctuation"
   end
-  -- Insufficiently reliable classification: ordinary prose feedback.
+  -- Insufficiently reliable classification: ordinary prose feedback in WRITING.
   return "grammar"
 end
 
@@ -123,8 +191,11 @@ local function classify_vimtex(input, msg_l)
   local patterns = config.compiler_patterns
   local severity = input.severity
   local qf_type = input.qf_type
-  local is_error = severity == ERROR or qf_type == "E" or qf_type == "e"
+  local is_error = is_error_input(input)
 
+  -- Missing-file and undefined-command checks run first so a package/file name
+  -- containing "citation" cannot hide an actual missing-file/undefined-command
+  -- compiler error.
   if matches_any(msg_l, patterns.missing_file) then
     return "missing_file"
   end
@@ -132,9 +203,22 @@ local function classify_vimtex(input, msg_l)
     return "undefined_command"
   end
 
+  local citation_category = classify_citation_message(msg_l)
+  if citation_category then
+    -- Actual compiler errors must never become invisible because their
+    -- message matches a normally deferred agent/verification category.
+    if is_error and citation_category == "agent_citations" then
+      return "citation_error"
+    end
+    return citation_category
+  end
+  if matches_citation_package(msg_l) then
+    return "citation_error"
+  end
+
   -- Actual compilation errors are always critical; never reclassify an error
   -- into a deferred category just because its message mentions a deferred
-  -- subject (placeholder, agent citation, layout, etc.).
+  -- subject (placeholder, layout, etc.).
   if is_error then
     if msg_l:find("uslegal", 1, true) then
       return "uslegal_error"
@@ -154,9 +238,6 @@ local function classify_vimtex(input, msg_l)
   if matches_any(msg_l, patterns.unfinished_placeholders) then
     return "unfinished_placeholders"
   end
-  if matches_any(msg_l, patterns.agent_citations) then
-    return "agent_citations"
-  end
   if matches_any(msg_l, patterns.missing_exhibits) then
     return "missing_exhibits"
   end
@@ -175,6 +256,18 @@ end
 
 local function classify_texlab(input, msg_l, code)
   local patterns = config.compiler_patterns
+  local is_error = is_error_input(input)
+
+  local citation_category = classify_citation_message(msg_l)
+  if citation_category then
+    if is_error and citation_category == "agent_citations" then
+      return "citation_error"
+    end
+    return citation_category
+  end
+  if matches_citation_package(msg_l) then
+    return "citation_error"
+  end
   if
     code == tostring(config.texlab.undefined_label_code) or code == tostring(config.texlab.undefined_citation_code)
   then
@@ -213,7 +306,7 @@ function M.classify(input)
     end
   end
 
-  local msg_l = lower(input.message)
+  local msg_l = normalize_message(input.message)
   local code = code_string(input.code)
   local code_l = lower(code)
 
