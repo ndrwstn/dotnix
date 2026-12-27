@@ -477,6 +477,6 @@ lib.mkMerge [
   (lib.mkIf pkgs.stdenv.isDarwin (import ./darwin { inherit config pkgs lib autopkgs osConfig; }))
 
   # Import NixOS-specific flakes
-  (lib.mkIf (!pkgs.stdenv.isDarwin) (import ./nixos { inherit config pkgs unstable autopkgs lib osConfig; }))
+  (lib.mkIf (!pkgs.stdenv.isDarwin) (import ./nixos { inherit config pkgs unstable autopkgs lib osConfig govault; }))
 ]
 # vim: set tabstop=2 softtabstop=2 shiftwidth=2 expandtab

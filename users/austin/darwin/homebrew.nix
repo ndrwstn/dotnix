@@ -22,7 +22,6 @@
       "anomalyco/tap"
     ];
     casks = [
-      "1password"
       # "araxis-merge" # $$$
       "autodesk-fusion" # $$$
       "balenaetcher"
