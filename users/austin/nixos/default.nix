@@ -5,6 +5,7 @@
 , autopkgs
 , lib
 , osConfig ? { }
+, govault
 , ...
 }:
 let
@@ -18,6 +19,12 @@ let
   # Consider grouping this and future cross-session GUI switches into a
   # nested gui attrset later.
   naturalScrolling = true;
+
+  # GoVault's mainProgram is the gv CLI; window-manager bindings launch the
+  # desktop client explicitly. The package is installed by govault.nix.
+  govaultPackage =
+    govault.packages.${pkgs.stdenv.hostPlatform.system}.govault;
+  passwordManagerCommand = "${govaultPackage}/bin/govault";
 in
 lib.mkMerge [
   {
@@ -121,12 +128,16 @@ lib.mkMerge [
   # Hyprland configuration
   (lib.mkIf (hasWindowManager "hyprland")
     (import ./hyprland {
-      inherit config pkgs unstable lib autopkgs naturalScrolling;
+      inherit config pkgs unstable lib autopkgs naturalScrolling
+        passwordManagerCommand;
     }))
 
   # i3 configuration
   (lib.mkIf (hasWindowManager "i3")
-    (import ./i3 { inherit config pkgs unstable lib naturalScrolling; }))
+    (import ./i3 {
+      inherit config pkgs unstable lib naturalScrolling
+        passwordManagerCommand;
+    }))
 
   # Vicinae launcher configuration
   (import ./vicinae.nix { inherit config pkgs lib osConfig; })

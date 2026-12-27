@@ -5,6 +5,7 @@
 , lib
 , unstable
 , naturalScrolling
+, passwordManagerCommand
 , ...
 }:
 
@@ -32,8 +33,6 @@ let
   terminalCommand = lib.getExe terminalPackage;
   browserPackage = pkgs.librewolf; # was unstable.librewolf — moved to stable nixpkgs
   browserCommand = lib.getExe browserPackage;
-  passwordManagerPackage = pkgs._1password-gui;
-  passwordManagerCommand = lib.getExe passwordManagerPackage;
   fileManagerPackage = pkgs.pcmanfm;
   fileManagerCommand = lib.getExe fileManagerPackage;
   networkEditorPackage = pkgs.networkmanagerapplet;
@@ -231,7 +230,6 @@ in
   home.packages = with pkgs; [
     terminalPackage
     browserPackage
-    passwordManagerPackage
     fileManagerPackage
     brightnessctl
     dmenu

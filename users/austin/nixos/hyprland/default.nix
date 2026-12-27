@@ -1,14 +1,20 @@
 # users/austin/nixos/hyprland/default.nix
 # Main Hyprland configuration
-{ pkgs, unstable, lib, config, autopkgs, naturalScrolling, ... }:
+{ pkgs
+, unstable
+, lib
+, config
+, autopkgs
+, naturalScrolling
+, passwordManagerCommand
+, ...
+}:
 
 let
   terminalPackage = unstable.ghostty;
   terminalCommand = "${terminalPackage}/bin/ghostty --working-directory=\"$HOME\"";
   browserPackage = pkgs.librewolf; # was unstable.librewolf — moved to stable nixpkgs
   browserCommand = lib.getExe browserPackage;
-  passwordManagerPackage = pkgs._1password-gui;
-  passwordManagerCommand = lib.getExe passwordManagerPackage;
   fileManagerPackage = pkgs.nemo-with-extensions;
   fileManagerCommand = lib.getExe fileManagerPackage;
   networkEditorPackage = pkgs.networkmanagerapplet;
@@ -32,7 +38,6 @@ lib.mkMerge [
     home.packages = with pkgs; [
       terminalPackage
       browserPackage
-      passwordManagerPackage
       fileManagerPackage
       autopkgs.hyprsaver
       pcmanfm

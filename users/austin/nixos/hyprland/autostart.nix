@@ -24,7 +24,7 @@
     "${pkgs.wl-clipboard}/bin/wl-paste --type text --watch ${pkgs.cliphist}/bin/cliphist store"
     "${pkgs.wl-clipboard}/bin/wl-paste --type image --watch ${pkgs.cliphist}/bin/cliphist store"
 
-    # Note: 1Password is GUI-only now and is launched manually when needed.
+    # Note: GoVault is launched manually when needed.
     # rbw's SSH agent starts on the first `rbw unlock` in a terminal.
 
   ];

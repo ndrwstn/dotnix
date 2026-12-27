@@ -1,6 +1,6 @@
 # users/austin/rbw.nix
 #
-# Bitwarden CLI + SSH agent, replacing 1Password's CLI and agent.
+# Bitwarden CLI + SSH agent.
 # Agenix is not involved here and is intentionally left untouched.
 { config, pkgs, lib, ... }:
 
