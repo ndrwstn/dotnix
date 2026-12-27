@@ -14,6 +14,15 @@
     vimtex_view_automatic = 0;
   };
 
+  # Show diagnostic messages on the cursor line only. Keeps the buffer
+  # readable (LTeX emits many INFO diagnostics) while avoiding the need to
+  # open Trouble just to read a message.
+  diagnostic.settings = {
+    virtual_text = false;
+    virtual_lines.current_line = true;
+    severity_sort = true;
+  };
+
   # Disable nixvim's auto-installed AI CLI dependencies
   # We use external installations instead (via autopkgs)
   dependencies.claude-code.enable = lib.mkForce false;
@@ -442,6 +451,10 @@
     # ============================================================================
     trouble = {
       enable = true;
+      settings = {
+        # Focus the list when opened so its keymaps work immediately.
+        focus = true;
+      };
     };
 
     # ============================================================================
