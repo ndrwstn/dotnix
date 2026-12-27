@@ -490,6 +490,18 @@
                 format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
               }
               {
+                title = "{hl:Title}CITATION{hl} {count}";
+                source = "uslegal.citation";
+                sort = [ "citation_rank" "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+              {
+                title = "{hl:Title}SPELLING{hl} {count}";
+                source = "uslegal.spelling";
+                sort = [ "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+              {
                 title = "{hl:Title}WRITING{hl} {count}";
                 source = "uslegal.writing";
                 sort = [ "priority_rank" "filename" "pos" "message" ];
@@ -527,6 +539,18 @@
               {
                 title = "{hl:Title}COMPILATION{hl} {count}";
                 source = "uslegal.all_compilation";
+                sort = [ "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+              {
+                title = "{hl:Title}CITATION{hl} {count}";
+                source = "uslegal.all_citation";
+                sort = [ "citation_rank" "priority_rank" "filename" "pos" "message" ];
+                format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
+              }
+              {
+                title = "{hl:Title}SPELLING{hl} {count}";
+                source = "uslegal.all_spelling";
                 sort = [ "priority_rank" "filename" "pos" "message" ];
                 format = "{severity_icon} {message} {basename} {pos} {producer} {code}";
               }

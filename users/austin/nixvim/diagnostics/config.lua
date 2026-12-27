@@ -50,6 +50,11 @@ M.policy = {
     missing_file = "CRITICAL",
     undefined_command = "CRITICAL",
     uslegal_error = "CRITICAL",
+    missing_citation = "CRITICAL",
+    citation_form_error = "ATTENTION",
+    citation_error = "ATTENTION",
+    citation_verification = "ATTENTION",
+    citation_advisory = "ADVISORY",
     unfinished_placeholders = "DEFERRED",
     agent_citations = "DEFERRED",
     unresolved_references = "ATTENTION",
@@ -73,6 +78,11 @@ M.policy = {
     missing_file = "CRITICAL",
     undefined_command = "CRITICAL",
     uslegal_error = "CRITICAL",
+    missing_citation = "CRITICAL",
+    citation_form_error = "ATTENTION",
+    citation_error = "ATTENTION",
+    citation_verification = "ATTENTION",
+    citation_advisory = "ADVISORY",
     unfinished_placeholders = "ATTENTION",
     agent_citations = "ATTENTION",
     unresolved_references = "ATTENTION",
@@ -96,6 +106,11 @@ M.policy = {
     missing_file = "CRITICAL",
     undefined_command = "CRITICAL",
     uslegal_error = "CRITICAL",
+    missing_citation = "CRITICAL",
+    citation_form_error = "ATTENTION",
+    citation_error = "ATTENTION",
+    citation_verification = "ATTENTION",
+    citation_advisory = "ADVISORY",
     unfinished_placeholders = "ATTENTION",
     agent_citations = "DEFERRED",
     unresolved_references = "ATTENTION",
@@ -119,6 +134,11 @@ M.policy = {
     missing_file = "CRITICAL",
     undefined_command = "CRITICAL",
     uslegal_error = "CRITICAL",
+    missing_citation = "CRITICAL",
+    citation_form_error = "ATTENTION",
+    citation_error = "ATTENTION",
+    citation_verification = "ATTENTION",
+    citation_advisory = "ADVISORY",
     unfinished_placeholders = "CRITICAL",
     agent_citations = "CRITICAL",
     unresolved_references = "CRITICAL",
@@ -139,13 +159,75 @@ M.policy = {
   },
 }
 
--- Section grouping used by the unified Trouble pane.
-M.writing_categories = {
-  mechanical_typos = true,
-  spelling = true,
-  grammar = true,
-  punctuation = true,
-  style = true,
+-- Display sections shown in the unified Trouble pane, in exact order.
+-- Trouble omits sections that have no items; empty sections are never padded.
+M.section_order = { "compilation", "citation", "spelling", "writing", "technical" }
+
+-- Central category -> display section mapping. Display section is independent
+-- from producer, priority, and stage visibility. Adjust section placement here
+-- (and/or in section_producer_overrides below) rather than in Trouble modes.
+M.section_by_category = {
+  compilation_error = "compilation",
+  missing_file = "compilation",
+  undefined_command = "compilation",
+  uslegal_error = "compilation",
+  unfinished_placeholders = "compilation",
+  unresolved_references = "compilation",
+  overfull = "compilation",
+  underfull = "compilation",
+  font_glyph = "compilation",
+  compiler_warning = "compilation",
+  compiler_info = "compilation",
+
+  missing_citation = "citation",
+  citation_form_error = "citation",
+  citation_error = "citation",
+  citation_verification = "citation",
+  citation_advisory = "citation",
+  agent_citations = "citation",
+  missing_exhibits = "citation",
+
+  mechanical_typos = "spelling",
+  spelling = "spelling",
+
+  grammar = "writing",
+  punctuation = "writing",
+  style = "writing",
+
+  chktex = "technical",
+  texlab_structural = "technical",
+  unknown = "technical",
+}
+
+-- Producer-specific section nuances: e.g. an undefined LaTeX label reported
+-- by TexLab is a structural technical finding, not a compiler cross-reference.
+M.section_producer_overrides = {
+  texlab = {
+    unresolved_references = "technical",
+  },
+}
+
+-- Internal ordering inside CITATION (lower rank sorts first):
+--   1 missing/undefined citations
+--   2 broken forms, generation failures, invalid options, required pincites
+--   3 other citation errors (including citation record/exhibit problems)
+--   4 agent-marked citations and verification warnings
+--   5 other citation advisories
+M.citation_rank_by_category = {
+  missing_citation = 1,
+  citation_form_error = 2,
+  citation_error = 3,
+  missing_exhibits = 3,
+  agent_citations = 4,
+  citation_verification = 4,
+  citation_advisory = 5,
+}
+
+-- Origins eligible to trigger automatic Trouble opening after compilation.
+-- collect.gather(inventory=false) has already applied stage visibility, so a
+-- non-compiler diagnostic in CITATION/SPELLING/... never triggers auto-open.
+M.auto_open_origins = {
+  compiler = true,
 }
 
 -- Narrow compiler-message patterns. Messages are lowercased before matching
@@ -192,13 +274,6 @@ M.compiler_patterns = {
     "%f[%a]xxx%f[%A]",
     "%f[%a]tbd%f[%A]",
   },
-  agent_citations = {
-    "agent[%s_%-]+mark",
-    "agent[%s_%-]+cit",
-    "agentcitation",
-    "agentmark",
-    "cit[%a]*[%s_%-]+agent",
-  },
   missing_exhibits = {
     "exhibit[^\n]-not found",
     "exhibit[^\n]-missing",
@@ -211,16 +286,83 @@ M.compiler_patterns = {
   },
   unresolved_references = {
     "undefined reference",
+    "reference[^\n]- undefined",
     "reference[^\n]-undefined",
-    "undefined citation",
-    "citation[^\n]-undefined",
     "undefined label",
+    "label[^\n]- undefined",
     "label[^\n]-undefined",
+    "undefined section",
+    "section[^\n]- undefined",
     "there were undefined references",
     "unresolved reference",
-    "unresolved citation",
     "unresolved label",
   },
+}
+
+-- Citation-specific compiler / language-server message patterns. Messages are
+-- normalized (lowercased, whitespace collapsed/trimmed) before matching, so
+-- line wrapping, capitalization, LaTeX quote variants, and package prefixes
+-- such as "Package uslegal_citation Warning:" are tolerated. Groups are checked
+-- in policy.lua from most specific to most general.
+M.citation_patterns = {
+  missing_citation = {
+    "no citation [^\n]- found",
+    "missing citation",
+    "citation [^\n]- undefined",
+    "undefined citation",
+    "there were undefined citations",
+    "citation [^\n]- not found",
+    "unresolved citation",
+    "unknown citation",
+  },
+  citation_form_error = {
+    "no citation index form found",
+    "citation index form[^\n]- not found",
+    "no [^\n]- written citation form found",
+    "written citation form[^\n]- not found",
+    "missing citation form",
+    "no citation option [^\n]- found",
+    "citation option[^\n]- not found",
+    "invalid citation option",
+    "failed to generate citation key",
+    "citation ignored",
+    "citation_select failed",
+    "citation select failed",
+    "requires? pincite",
+    "required pincite",
+    "missing[^\n]- pincite",
+    "pincite[^\n]- required",
+  },
+  citation_error = {
+    "broken citation",
+    "citation generation failed",
+    "failed to generate citation",
+    "citation [^\n]- failed",
+  },
+  agent_citations = {
+    "citation [^\n]- marked agent",
+    "marked agent=",
+    "clear the agent flag",
+    "agent[%s_%-]+mark",
+    "agent[%s_%-]+cit",
+    "agentcitation",
+    "agentmark",
+    "cit[%a]*[%s_%-]+agent",
+  },
+  citation_verification = {
+    "unsupported agent value",
+    "citation [^\n]- unsupported agent",
+    "unsupported citation verification",
+    "verification flag",
+  },
+  citation_advisory = {},
+}
+
+-- Messages from USLEGAL's citation package that do not match a more specific
+-- pattern are still citation-section findings (never matched against bare
+-- occurrences of the word "citation" in unrelated prose).
+M.citation_package_prefixes = {
+  "uslegal_citation",
 }
 
 -- LTeX+ / LanguageTool classification. LanguageTool rule identifiers are

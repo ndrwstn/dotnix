@@ -8,6 +8,7 @@
 -- Findings are never removed from their original producers. This module only
 -- builds presentation records for Trouble and navigation.
 
+local config = require("uslegal.config")
 local policy = require("uslegal.policy")
 local context = require("uslegal.context")
 
@@ -82,6 +83,12 @@ end
 
 local function make_record(fields)
   fields.priority_rank = policy.rank(fields.priority)
+  if fields.citation_rank == nil then
+    fields.citation_rank = policy.citation_rank(fields.category)
+  end
+  if fields.citation_rank == nil and fields.section == "citation" then
+    fields.citation_rank = 3
+  end
   return fields
 end
 
@@ -113,6 +120,7 @@ local function qf_records(ctx, snapshot, inventory, compiler_keys)
         severity = severity,
         message = message,
       })
+      local section = policy.section_for(category, "vimtex")
       local priority = policy.priority(ctx.stage, category)
       if inventory or policy.is_visible(ctx.stage, category, inventory) then
         local filename = qf_filename(item, snapshot.root, ctx.main_path)
@@ -127,7 +135,8 @@ local function qf_records(ctx, snapshot, inventory, compiler_keys)
         local record = make_record({
           producer = "vimtex",
           source_label = producer_labels.vimtex,
-          section = "compilation",
+          origin = "compiler",
+          section = section,
           filename = filename,
           bufnr = bufnr,
           lnum = lnum,
@@ -175,6 +184,7 @@ local function diagnostic_records(ctx, inventory, compiler_keys, belongs_cache)
             severity = diagnostic.severity,
           })
           resolved_producer = resolved_producer or "unknown"
+          local section = policy.section_for(category, resolved_producer)
           local priority = policy.priority(ctx.stage, category)
           if inventory or policy.is_visible(ctx.stage, category, inventory) then
             local label = diagnostic.source
@@ -184,7 +194,8 @@ local function diagnostic_records(ctx, inventory, compiler_keys, belongs_cache)
             local record = make_record({
               producer = resolved_producer,
               source_label = label,
-              section = policy.section_for(category, resolved_producer),
+              origin = "diagnostic",
+              section = section,
               filename = filename,
               bufnr = bufnr,
               lnum = (diagnostic.lnum or 0) + 1,
@@ -235,14 +246,19 @@ function M.gather(ctx, opts)
 end
 
 function M.split_by_section(records)
-  local sections = {
-    compilation = {},
-    writing = {},
-    technical = {},
-  }
+  local sections = {}
+  for _, name in ipairs(config.section_order or {}) do
+    sections[name] = {}
+  end
   for _, record in ipairs(records) do
-    local section = sections[record.section] or sections.technical
-    section[#section + 1] = record
+    local name = record.section
+    if not name or not sections[name] then
+      -- Unrecognized/missing section falls back to a visible section rather
+      -- than dropping the record.
+      name = "technical"
+      record.section = name
+    end
+    sections[name][#sections[name] + 1] = record
   end
   return sections
 end
@@ -259,8 +275,14 @@ function M.to_trouble_items(records)
       severity = record.severity,
       item = record,
       priority_rank = record.priority_rank,
+      citation_rank = record.citation_rank,
+      origin = record.origin,
+      section = record.section,
       category = record.category,
-      producer = record.producer,
+      -- Display the human-readable source label (e.g. VimTeX, LTeX+, or the
+      -- complete nvim-lint source like "[typos] typo"); the internal producer
+      -- identity remains available in the underlying record.
+      producer = record.source_label or record.producer,
       message = record.message,
       code = record.code,
       lnum = record.lnum,

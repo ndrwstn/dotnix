@@ -6,6 +6,7 @@
 -- comprehensive inventory; automatic opening never steals focus.
 
 local config = require("uslegal.config")
+local policy = require("uslegal.policy")
 local context = require("uslegal.context")
 local collect = require("uslegal.collect")
 
@@ -125,12 +126,15 @@ local function fingerprint_records(stage, records)
   for _, record in ipairs(records) do
     ordered[#ordered + 1] = table.concat({
       record.category or "",
+      record.section or "",
+      record.origin or "",
       record.producer or "",
       record.filename or "",
       tostring(record.lnum or 0),
       tostring(record.col or 0),
       tostring(record.message or ""):gsub("%s+", " "),
       tostring(record.code or ""),
+      tostring(record.citation_rank or ""),
     }, "|")
   end
   table.sort(ordered)
@@ -427,6 +431,15 @@ local function source_get(section, inventory)
   end
 end
 
+local function build_source_get()
+  local get = {}
+  for _, section in ipairs(config.section_order or {}) do
+    get[section] = source_get(section, false)
+    get["all_" .. section] = source_get(section, true)
+  end
+  return get
+end
+
 local function register_source()
   local ok, sources = pcall(require, "trouble.sources")
   if not ok then
@@ -436,14 +449,7 @@ local function register_source()
     return true
   end
   sources.register("uslegal", {
-    get = {
-      compilation = source_get("compilation", false),
-      writing = source_get("writing", false),
-      technical = source_get("technical", false),
-      all_compilation = source_get("compilation", true),
-      all_writing = source_get("writing", true),
-      all_technical = source_get("technical", true),
-    },
+    get = build_source_get(),
     highlights = {
       Message = "TroubleText",
       Producer = "Comment",
@@ -582,8 +588,7 @@ function M.handle_compile_result(main_path, _snapshot)
     return
   end
   local records = collect.gather(ctx, { inventory = false })
-  local sections = collect.split_by_section(records)
-  local compile_count = #sections.compilation
+  local should_open = policy.should_auto_open(records)
   local total = #records
   local fp = fingerprint_records(ctx.stage, records)
   local pane_mode = open_mode()
@@ -604,7 +609,7 @@ function M.handle_compile_result(main_path, _snapshot)
     return
   end
 
-  if compile_count > 0 then
+  if should_open then
     if state.suppressed_fingerprint and state.suppressed_fingerprint == fp then
       return
     end
@@ -793,6 +798,7 @@ M._internal = {
   fingerprint_records = fingerprint_records,
   update_titles = update_titles,
   close_pane = close_pane,
+  source_get_table = build_source_get,
 }
 
 return M
