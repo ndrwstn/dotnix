@@ -270,7 +270,7 @@
           # so texlab flags every \cite key as UndefinedCitation (code 11).
           # Drop only those diagnostics in USLEGAL documents; keep UndefinedLabel
           # (code 10) and all other texlab diagnostics.
-          config.handlers."textDocument/publishDiagnostics".__raw = ''
+          extraOptions.handlers."textDocument/publishDiagnostics".__raw = ''
             function(err, result, ctx)
               local function is_uslegal(uri)
                 local bufnr = vim.uri_to_bufnr(uri)
