@@ -286,10 +286,10 @@ in
   # interactive OpenCode TUI and the OpenCode server share Austin's state.
   users.users.austin.linger = true;
 
-  # Sandbox clients: Monaco and the iOS devices. Add Linux clients here when
-  # Rex for Linux is available.
+  # Sandbox clients: Monaco, Silver, and the iOS devices.
   users.users.austin.openssh.authorizedKeys.keys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEi5vWCZakanx3my3yk8XrGItqffYec/XKtLW+kbrlJ2 monaco"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPltIgPNj7bpMDFuKQUmx+ZzwDBHOHFqLFokTTEeoOsb silver"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHoANHywPMoqstT5RNJ/s1rd43C47Iw4gO6RRjLK7FLR bradley"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIm56by8poUWuitW20966Mjw+MiVowwtZQR39rbYASm1 halsey"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL5iqDoFpbUH1RmiCGLqfmXzjo1RBZePpZDXaF9bKF1Q nimitz"
