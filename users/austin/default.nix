@@ -313,7 +313,8 @@ lib.mkMerge [
       ## unstable
       # unstable.librewolf # moved to stable nixpkgs
       unstable.tea
-      unstable.zmk-studio
+      # zmk-studio moved to stable nixpkgs; unstable's Rust 1.100 breaks bluer
+      zmk-studio
 
 
       ## overlays
