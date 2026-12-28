@@ -234,6 +234,8 @@ in
 
   #
   environment.systemPackages = with pkgs; [
+    # Provides mount.cifs and friends for SMB/CIFS shares
+    cifs-utils
     solaar
     usbutils
 
