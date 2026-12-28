@@ -467,7 +467,7 @@ lib.mkMerge [
 
   # Import the LibreWolf profile (extensions are installed by the package
   # policy from common/librewolf.nix on every system).
-  (import ./librewolf.nix { inherit lib; })
+  (import ./librewolf.nix { inherit lib pkgs; })
 
   # Import Darwin-specific flakes
   # NOTE: whisper-cpp is installed Darwin-only because Metal acceleration
