@@ -330,7 +330,7 @@ in
             ltex = {
               language = "en-US";
               languageToolHttpServerUri = "https://languagetool.impetuo.us";
-              checkFrequency = "save";
+              checkFrequency = "manual";
               dictionary."en-US" = [
                 ":\${workspaceFolder}/uslegal/ltex.dictionary.en-US.txt"
               ];
