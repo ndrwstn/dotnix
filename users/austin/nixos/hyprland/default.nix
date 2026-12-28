@@ -118,9 +118,10 @@ lib.mkMerge [
           follow_mouse = 1;
           sensitivity = 0;
           accel_profile = "adaptive"; # GNOME-style speed-dependent acceleration
-          natural_scroll = naturalScrolling; # Mice and touchpads
+          natural_scroll = naturalScrolling; # Mice (touchpads use the key below)
 
           touchpad = {
+            natural_scroll = naturalScrolling;
             disable_while_typing = true;
             clickfinger_behavior = true; # Enable finger-count-based clicking
             tap-to-click = true; # Tap to click (1-tap=left, 2-tap=right, 3-tap=middle)
