@@ -3,7 +3,7 @@
 # LibreWolf profile shared by all systems. The package is configured by
 # common/librewolf.nix (VaultConnect, Redirector, RECAP and the unsigned-extension prefs);
 # Home Manager manages the profile plus VaultConnect and Redirector managed settings.
-{ lib, ... }:
+{ lib, pkgs, ... }:
 {
   programs.librewolf = {
     enable = true;
@@ -23,6 +23,16 @@
         "browser.download.useDownloadDir" = true;
         "browser.download.folderList" = 1;
         "browser.altClickSave" = true;
+      } // lib.optionalAttrs pkgs.stdenv.isLinux {
+        # LibreWolf's default RFP forces prefers-color-scheme: light on web
+        # content. On NixOS, trade strict RFP for FPP minus the color-scheme
+        # target so the browser UI and websites can use dark mode. Other
+        # platforms keep the existing LibreWolf profile unchanged.
+        "privacy.resistFingerprinting" = false;
+        "privacy.fingerprintingProtection" = true;
+        "privacy.fingerprintingProtection.overrides" = "+AllTargets,-CSSPrefersColorScheme";
+        "ui.systemUsesDarkTheme" = 1;
+        "layout.css.prefers-color-scheme.content-override" = 0;
       };
 
       # Local SearXNG instance; only reachable on the LAN or VPN.

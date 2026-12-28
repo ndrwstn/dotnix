@@ -42,6 +42,13 @@ in
       hardware.graphics.enable = true;
       security.polkit.enable = true;
       services.gvfs.enable = true;
+
+      # Match the NixOS dark appearance in Qt applications.
+      qt = {
+        enable = true;
+        platformTheme = "gnome";
+        style = "adwaita-dark";
+      };
     })
 
     (lib.mkIf useGdm {

@@ -52,6 +52,12 @@ lib.mkMerge [
 
     # Enable dconf for GSettings-backed preferences (Nemo, Nautilus, etc.)
     dconf.enable = true;
+
+    # Prefer dark appearance across GTK, GNOME, and portal-aware apps.
+    dconf.settings."org/gnome/desktop/interface" = {
+      color-scheme = "prefer-dark";
+      gtk-theme = "Adwaita-dark";
+    };
   }
 
   # Agent-controlled Chromium for OpenCode Browse.
@@ -59,7 +65,10 @@ lib.mkMerge [
     programs.chromium = {
       enable = true;
       package = pkgs.ungoogled-chromium;
-      commandLineArgs = [ "--silent-debugger-extension-api" ];
+      commandLineArgs = [
+        "--silent-debugger-extension-api"
+        "--force-dark-mode"
+      ];
       extensions = [
         {
           id = "mfnicocicmmlkpjnaffgihfjhdgjkdjg";
