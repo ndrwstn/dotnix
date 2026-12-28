@@ -282,15 +282,20 @@ let
   # Computed Values
   # ============================================================================
 
-  # Sandbox VMs use the Monaco machine key. Keep the names in sync with the
-  # sandbox machine configurations; add future Linux client keys when Rex for
-  # Linux is available.
+  # Sandbox VMs authorize the Monaco key for Darwin clients and Silver's own
+  # machine key (machines/opencode/configuration.nix).
+  sandboxClientKey =
+    if lib.toLower hostName == "silver" then "silver" else "monaco";
+
   sandboxSshSettings = {
     User = "austin";
     IdentityAgent = "~/.ssh/rbw-agent.sock";
-    IdentityFile = [ "~/.ssh/rbw/monaco.pub" ];
+    IdentityFile = [ "~/.ssh/rbw/${sandboxClientKey}.pub" ];
     IdentitiesOnly = true;
   };
+
+  sandboxSshEnabled =
+    pkgs.stdenv.isDarwin || lib.toLower hostName == "silver";
 
   sandboxSshBlocks = lib.listToAttrs (lib.concatMap
     (host:
@@ -350,11 +355,11 @@ in
       "Match host * exec \"test -z $SSH_CONNECTION\"" = {
         IdentityAgent = "~/.ssh/rbw-agent.sock";
       };
-    } // generateMatchBlocks sshMatches // lib.optionalAttrs pkgs.stdenv.isDarwin (sandboxSshBlocks // {
-      # OpenCode/Rex sandbox VMs live on the isolated VLAN. Use the personal
+    } // generateMatchBlocks sshMatches // lib.optionalAttrs sandboxSshEnabled (sandboxSshBlocks // {
+      # OpenCode/Rex sandbox VMs live on the isolated VLAN. Use the machine
       # key from rbw so named sandboxes (selected via metadata access.ssh) and
-      # ad-hoc VLAN addresses are reachable from the Mac without adding a
-      # machine-specific key to the repo.
+      # ad-hoc VLAN addresses are reachable without adding a client-specific
+      # key to the repo.
       "10.1.50.*" = sandboxSshSettings;
     }) // {
       # Manual "*" block with only desired defaults (no multiplexing options)
