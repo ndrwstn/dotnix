@@ -395,7 +395,7 @@
           # Function to build user imports
           buildUserConfig = user: {
             name = user;
-            value = { config, pkgs, lib, osConfig, hostName, ... }:
+            value =
               let
                 roleProfile = usersDir + "/${user}/${metadata.role}.nix";
                 userProfile =
@@ -404,10 +404,9 @@
                   else usersDir + "/${user}";
               in
               {
-                imports = lib.optional (user == "austin") redirector.homeModules.default;
-                config = import userProfile {
-                  inherit config pkgs lib osConfig unstable autopkgs opencode hunk mcppkgs hostName rex rexSupported sandboxHosts govault;
-                };
+                imports =
+                  [ userProfile ]
+                  ++ nixpkgs.lib.optional (user == "austin") redirector.homeModules.default;
               };
           };
 
@@ -469,7 +468,7 @@
                   home-manager.users = userConfigSet;
                   home-manager.backupFileExtension = "hmbak";
                   home-manager.extraSpecialArgs = {
-                    inherit unstable autopkgs opencode hunk mcppkgs rex rexSupported;
+                    inherit unstable autopkgs opencode hunk mcppkgs rex rexSupported govault sandboxHosts;
                     hostName = name;
                   };
                   home-manager.sharedModules = [
