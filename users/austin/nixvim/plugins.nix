@@ -3,7 +3,11 @@
 , texlivePackage
 , lib
 , ...
-}: {
+}:
+let
+  ltexPlus = import ./ltex-ls-plus-fork.nix { inherit pkgs; };
+in
+{
   clipboard = { register = "unnamedplus"; };
 
   # VimTeX: use tdf in the existing Rex pane on Darwin. Skim is kept as a
@@ -320,7 +324,7 @@
         # prose / grammar
         ltex_plus = {
           enable = true;
-          package = pkgs."ltex-ls-plus";
+          package = ltexPlus;
           settings = {
             ltex = {
               language = "en-US";
@@ -334,6 +338,9 @@
                 "text"
                 "gitcommit"
               ];
+              latex.commands = {
+                "\\brackets[]" = "inline";
+              };
             };
           };
         };
