@@ -11,6 +11,11 @@
 
   xdg.enable = true;
 
+  # Redirector's default browser auto-detection reads
+  # programs.firefox.enable while defining programs.*, which recurses when
+  # no browser is configured. No browser is enabled in this profile.
+  redirector.browsers = [ ];
+
   programs = {
     home-manager.enable = true;
 
