@@ -325,11 +325,15 @@ in
         ltex_plus = {
           enable = true;
           package = ltexPlus;
+          extraOptions.init_options.ltex.externalFiles.managedByEditor = false;
           settings = {
             ltex = {
               language = "en-US";
               languageToolHttpServerUri = "https://languagetool.impetuo.us";
               checkFrequency = "save";
+              dictionary."en-US" = [
+                ":\${workspaceFolder}/uslegal/ltex.dictionary.en-US.txt"
+              ];
               enabled = [
                 "markdown"
                 "latex"
