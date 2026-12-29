@@ -638,11 +638,11 @@
     "rex-config": {
       "flake": false,
       "locked": {
-        "lastModified": 1798327102,
-        "narHash": "sha256-uj/fUyonskw0OgEUt4L5AiBOaxFS6PkQx6vQ6pJJGag=",
+        "lastModified": 1798566182,
+        "narHash": "sha256-tQ015K1NQfgNqaj4ajIsQ2wxAutlSulHw+ePuGIsmT0=",
         "ref": "dev",
-        "rev": "57b870b0ce2b69959b8f995d1271dae339e4adba",
-        "revCount": 4,
+        "rev": "7b5b49f503db2eda425cc4253bdc46498ea704ba",
+        "revCount": 8,
         "type": "git",
         "url": "ssh://git@gitea.impetuo.us/austin/rex-config.git"
       },
