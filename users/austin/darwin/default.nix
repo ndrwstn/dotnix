@@ -64,7 +64,7 @@ lib.mkMerge [
             {
               id = "mfnicocicmmlkpjnaffgihfjhdgjkdjg";
               crxPath = "${pkgs.opencode-browse-extension}";
-              version = "0.5.1";
+              version = pkgs.opencode-browse-extension.version;
             }
           ];
         };
