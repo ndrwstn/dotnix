@@ -287,6 +287,12 @@ in
   # interactive OpenCode TUI and the OpenCode server share Austin's state.
   users.users.austin.linger = true;
 
+  # Controller-side nixos-rebuild pushes locally built closures over SSH as
+  # austin. The daemon must trust that SSH user to accept unsigned store paths,
+  # matching naphthalene's remote-build setup. The sandbox already grants
+  # passwordless sudo, so this does not widen its trust boundary.
+  nix.settings.trusted-users = [ "austin" ];
+
   # Sandbox clients: Monaco, Silver, and the iOS devices.
   users.users.austin.openssh.authorizedKeys.keys = [
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEi5vWCZakanx3my3yk8XrGItqffYec/XKtLW+kbrlJ2 monaco"
