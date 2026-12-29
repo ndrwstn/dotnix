@@ -7,31 +7,32 @@
 final: prev:
 
 let
-  version = "0.5.1";
+  version = "0.5.3";
 
   extension = prev.fetchurl {
     name = "opencode-browse-extension-${version}.crx";
+    inherit version;
     url = "https://clients2.google.com/service/update2/crx?response=redirect&prodversion=157.0&acceptformat=crx3&x=id%3Dmfnicocicmmlkpjnaffgihfjhdgjkdjg%26installsource%3Dondemand%26uc";
-    hash = "sha256-vakjqfFT19cueWGPA8cyxUyNJZmONY48NPPsVDoHdVA=";
+    hash = "sha256-qiYR4OLqP8sgTEKtiebVebgZw2KN2+n16F4e3qMQMFw=";
   };
 
   sources = {
     x86_64-linux = {
       # The baseline build avoids requiring AVX2 on Proxmox guest CPUs.
       package = "browse-linux-x64-baseline";
-      hash = "sha512-6nZG+e73nOqhwJwuEjcbij7L1fiQAKfEiWIDX9oeLlfY9EkSHyoqg5ARQKjP4YFze4h8v5yx8jK42jbao5ykIA==";
+      hash = "sha512-TxqdFa3Si3gvjVF/ToSqzDxw3zutZ38G4jB9tijHUKjmxKdQA69NOjDTCiw5zFogsUyc83pihHfUIZSgPlk6XA==";
     };
     aarch64-linux = {
       package = "browse-linux-arm64";
-      hash = "sha512-rCeF6gCeCMpx8u4CqOwc+mkmmhfKPcKZFTfGsRapAjClVius+hOpwbiiX3X8u5kls4Yfq/hiTnpYHzS6nKbY7A==";
+      hash = "sha512-9IUZ6tNd+Kv6cxI1Ks2vZ5vcBaLfaboRxHP7UQdmz1uqplCtBlDOPj6j6ZWF3LJLNQ1cwYfVu7PKPrci/NT4VQ==";
     };
     aarch64-darwin = {
       package = "browse-darwin-arm64";
-      hash = "sha512-S29NnDVGmbEZA7VPoFA/jaTVdk2XQS9S9baoTqBNIQI9oCrAcKfPtwOlGzHOuBGe1JEQcCCMBEztnpWsfbzxRA==";
+      hash = "sha512-/73ih7tO5ph1vqXgHzgVwMybaTo9TFRPeVex20dYbUGd/Rks56QdZsQ5gTEl6SgtA/uHEKE0tgPYC8KlMh4f4g==";
     };
     x86_64-darwin = {
       package = "browse-darwin-x64";
-      hash = "sha512-KZ9zbhBzE7cUERQ5HkXsDdqm/MsaRWv0XvNmC2o/udVXShxifhc5iApO5CChwJ+/K0UjKqOIeU1q4HmWqcDf0w==";
+      hash = "sha512-SKRU3POS2CwphYH0l7GOSrtiR/V8jf8Pqf457vPbxs2WbWdG0J4f18ubB5oMBOqleLTM/8UkapQce0iY+xbtDw==";
     };
   };
 
